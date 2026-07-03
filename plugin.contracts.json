@@ -351,6 +351,22 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.InboxDecryptOutput",
       "type": "step.signal_inbox_decrypt"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.BlobEncryptConfig",
+      "input": "workflow.plugins.signal.v1.BlobEncryptInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.BlobEncryptOutput",
+      "type": "step.signal_blob_encrypt"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.BlobDecryptConfig",
+      "input": "workflow.plugins.signal.v1.BlobDecryptInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.BlobDecryptOutput",
+      "type": "step.signal_blob_decrypt"
     }
   ],
   "version": "v1"

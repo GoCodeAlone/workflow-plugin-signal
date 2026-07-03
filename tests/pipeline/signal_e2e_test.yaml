@@ -1,5 +1,9 @@
 plugin_dir: ../../.wfctl/test-plugins
 yaml: |
+  plugins:
+    external:
+      - name: workflow-plugin-signal
+
   modules:
     - name: alice_identity
       type: signal.identity_store

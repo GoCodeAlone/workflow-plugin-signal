@@ -87,6 +87,8 @@ var signalStepTypes = []string{
 	"step.signal_outbox_claim",
 	"step.signal_inbox_receive",
 	"step.signal_inbox_decrypt",
+	"step.signal_blob_encrypt",
+	"step.signal_blob_decrypt",
 }
 
 // TypedModuleTypes implements sdk.TypedModuleProvider.
@@ -473,6 +475,22 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalInboxDecrypt,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_blob_encrypt":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.BlobEncryptConfig{},
+			&contracts.BlobEncryptInput{},
+			ExecuteSignalBlobEncrypt,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_blob_decrypt":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.BlobDecryptConfig{},
+			&contracts.BlobDecryptInput{},
+			ExecuteSignalBlobDecrypt,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	}
 	return nil, fmt.Errorf("%w: step type %q", sdk.ErrTypedContractNotHandled, typeName)
 }
@@ -537,6 +555,8 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_outbox_claim", pkg+"OutboxClaimConfig", pkg+"OutboxClaimInput", pkg+"OutboxClaimOutput"),
 			stepContract("step.signal_inbox_receive", pkg+"InboxReceiveConfig", pkg+"InboxReceiveInput", pkg+"InboxReceiveOutput"),
 			stepContract("step.signal_inbox_decrypt", pkg+"InboxDecryptConfig", pkg+"InboxDecryptInput", pkg+"InboxDecryptOutput"),
+			stepContract("step.signal_blob_encrypt", pkg+"BlobEncryptConfig", pkg+"BlobEncryptInput", pkg+"BlobEncryptOutput"),
+			stepContract("step.signal_blob_decrypt", pkg+"BlobDecryptConfig", pkg+"BlobDecryptInput", pkg+"BlobDecryptOutput"),
 		},
 	}
 }

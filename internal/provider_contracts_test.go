@@ -81,6 +81,8 @@ func TestSignalProviderDeclaresStrictPhaseOneContracts(t *testing.T) {
 		"step.signal_outbox_claim",
 		"step.signal_inbox_receive",
 		"step.signal_inbox_decrypt",
+		"step.signal_blob_encrypt",
+		"step.signal_blob_decrypt",
 	})
 
 	registry := contractProvider.ContractRegistry()
@@ -172,6 +174,8 @@ func TestSignalProviderDeclaresStrictPhaseOneContracts(t *testing.T) {
 		"step:step.signal_outbox_claim",
 		"step:step.signal_inbox_receive",
 		"step:step.signal_inbox_decrypt",
+		"step:step.signal_blob_encrypt",
+		"step:step.signal_blob_decrypt",
 	} {
 		if _, ok := contractsByKey[key]; !ok {
 			t.Fatalf("missing contract %s", key)

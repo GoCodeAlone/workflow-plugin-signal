@@ -30,6 +30,8 @@ make install-local
 - `step.signal_outbox_claim` - claim a queued outbox envelope for host transport without exposing plaintext.
 - `step.signal_inbox_receive` - admit a ciphertext envelope into an inbox queue for a recipient ref.
 - `step.signal_inbox_decrypt` - decrypt an inbox envelope only when the caller supplies custody and authorization refs.
+- `step.signal_blob_encrypt` - encrypt blob bytes with a random content key and Signal-encrypt the blob manifest/key material to a recipient.
+- `step.signal_blob_decrypt` - decrypt a Signal-encrypted blob manifest, verify ciphertext and digest metadata, and release plaintext only with custody and authorization refs.
 - `step.signal_fingerprint` - compute a Signal safety number and scannable fingerprint from serialized identity public keys.
 - `step.signal_account_keys` - derive account entropy, SVR, backup, backup-id, and PIN hash keys.
 - `step.signal_username_link_create` - create an encrypted Signal username link payload.
@@ -89,6 +91,18 @@ explicitly enabled, is rejected under production policy mode, and persists only
 ciphertext envelopes and refs. Inbox decrypt requires both custody and
 authorization refs before it delegates to the local Signal decrypt primitive.
 
+`step.signal_blob_encrypt` and `step.signal_blob_decrypt` provide a local
+hybrid attachment pattern for Workflow apps. Blob bytes are encrypted with
+AES-256-GCM using a random content key; the content key, nonce, blob ref,
+plaintext digest, ciphertext digest, size, and media metadata live only inside a
+Signal-encrypted manifest envelope. The clear blob output contains ciphertext,
+nonce, size, and ciphertext digest so untrusted object stores, queues, and app
+routes can move bytes without seeing plaintext, plaintext digests, or content
+keys. Blob decrypt requires custody and authorization refs, validates the
+manifest against the blob, and fails on tampering. These steps do not implement
+official Signal attachment upload/download or any bundled production service
+egress.
+
 `signal.persistent_custody` stores encrypted custody state in a host-selected
 file and registers only non-exportable key handles with Workflow. `local_file`
 requires both `allow_local_file_custody: true` and a host secret resolver.
@@ -110,9 +124,11 @@ create a sealed custody ref, reload the store after a simulated restart, restore
 by ref, rotate KEK metadata, inspect redacted metadata, revoke the ref, and
 reject restore after revocation. The scenario uses the `test_file` backend only;
 production hosts should use `local_file` with host-managed KEK custody.
-The standalone `testdata/pipelines/signal-custody.yaml` fixture can be run with
-`WFCTL_PLUGIN_DIR` pointing at a local plugin install and exercises create,
-attest, rotate, and export-request steps through `wfctl pipeline run`.
+The standalone `testdata/pipelines/signal-custody.yaml` fixture is validated by
+`make pipeline-test` against a locally built plugin install. It can be executed
+through `wfctl pipeline run` only in hosts where external plugin loading is
+available for pipeline execution, or after installing the plugin into the host's
+normal plugin path.
 
 Official Signal service registration, linked-device, send, and receive steps
 support deterministic `libsignal-service-go/fake` clients and host-supplied

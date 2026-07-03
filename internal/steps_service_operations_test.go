@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GoCodeAlone/workflow/plugin/external/sdk"
 
@@ -156,7 +157,7 @@ func TestServiceLinkPrepareValidatesCeremony(t *testing.T) {
 			LinkedDevice: &contracts.LinkedDeviceCeremony{
 				DeviceDisplayName:  "Alice laptop",
 				ConsentRef:         consent,
-				ConsentExpiresUnix: 1_783_000_000,
+				ConsentExpiresUnix: time.Now().Add(24 * time.Hour).Unix(),
 				RevocationUri:      "https://operator.example/revoke/link",
 				UnlinkProofRef:     unlink,
 			},
