@@ -676,6 +676,8 @@ type PublicPreKeyDirectoryConfig struct {
 	PolicyMode        string                 `protobuf:"bytes,3,opt,name=policy_mode,json=policyMode,proto3" json:"policy_mode,omitempty"`
 	DefaultTtlSeconds int64                  `protobuf:"varint,4,opt,name=default_ttl_seconds,json=defaultTtlSeconds,proto3" json:"default_ttl_seconds,omitempty"`
 	MaxEntries        uint32                 `protobuf:"varint,5,opt,name=max_entries,json=maxEntries,proto3" json:"max_entries,omitempty"`
+	StoragePath       string                 `protobuf:"bytes,6,opt,name=storage_path,json=storagePath,proto3" json:"storage_path,omitempty"`
+	AllowFileBackend  bool                   `protobuf:"varint,7,opt,name=allow_file_backend,json=allowFileBackend,proto3" json:"allow_file_backend,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -743,6 +745,20 @@ func (x *PublicPreKeyDirectoryConfig) GetMaxEntries() uint32 {
 		return x.MaxEntries
 	}
 	return 0
+}
+
+func (x *PublicPreKeyDirectoryConfig) GetStoragePath() string {
+	if x != nil {
+		return x.StoragePath
+	}
+	return ""
+}
+
+func (x *PublicPreKeyDirectoryConfig) GetAllowFileBackend() bool {
+	if x != nil {
+		return x.AllowFileBackend
+	}
+	return false
 }
 
 type PublicPreKeyMetadata struct {
@@ -10483,7 +10499,7 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x17kyber_pre_key_signature\x18\f \x01(\tR\x14kyberPreKeySignature\x12!\n" +
 	"\fidentity_key\x18\r \x01(\tR\videntityKey\"X\n" +
 	"\x14SessionPrepareOutput\x12@\n" +
-	"\x06bundle\x18\x01 \x01(\v2(.workflow.plugins.signal.v1.PreKeyBundleR\x06bundle\"\xce\x01\n" +
+	"\x06bundle\x18\x01 \x01(\v2(.workflow.plugins.signal.v1.PreKeyBundleR\x06bundle\"\x9f\x02\n" +
 	"\x1bPublicPreKeyDirectoryConfig\x12#\n" +
 	"\rdirectory_ref\x18\x01 \x01(\tR\fdirectoryRef\x12\x18\n" +
 	"\abackend\x18\x02 \x01(\tR\abackend\x12\x1f\n" +
@@ -10491,7 +10507,9 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"policyMode\x12.\n" +
 	"\x13default_ttl_seconds\x18\x04 \x01(\x03R\x11defaultTtlSeconds\x12\x1f\n" +
 	"\vmax_entries\x18\x05 \x01(\rR\n" +
-	"maxEntries\"\xd6\x02\n" +
+	"maxEntries\x12!\n" +
+	"\fstorage_path\x18\x06 \x01(\tR\vstoragePath\x12,\n" +
+	"\x12allow_file_backend\x18\a \x01(\bR\x10allowFileBackend\"\xd6\x02\n" +
 	"\x14PublicPreKeyMetadata\x12#\n" +
 	"\rdirectory_ref\x18\x01 \x01(\tR\fdirectoryRef\x12\x1d\n" +
 	"\n" +

@@ -76,6 +76,8 @@ message PublicPreKeyDirectoryConfig {
   string policy_mode = 3;
   int64 default_ttl_seconds = 4;
   uint32 max_entries = 5;
+  string storage_path = 6;
+  bool allow_file_backend = 7;
 }
 
 message PublicPreKeyMetadata {

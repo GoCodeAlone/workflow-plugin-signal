@@ -4,7 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +19,12 @@ import (
 	contracts "github.com/GoCodeAlone/workflow-plugin-signal/internal/contracts"
 )
 
+const (
+	publicPreKeyDirectoryBackendMemory = "memory"
+	publicPreKeyDirectoryBackendFile   = "file"
+	publicPreKeyDirectorySchemaVersion = 1
+)
+
 type publicPreKeyDirectoryModule struct {
 	lifecycleModule
 	name   string
@@ -23,6 +33,8 @@ type publicPreKeyDirectoryModule struct {
 
 type publicPreKeyDirectory struct {
 	ref               string
+	backend           string
+	storagePath       string
 	defaultTTLSeconds int64
 	maxEntries        uint32
 
@@ -35,6 +47,24 @@ type publicPreKeyDirectoryEntry struct {
 	metadata               *contracts.PublicPreKeyMetadata
 	bundleSHA256           string
 	identityKeyFingerprint string
+}
+
+type publicPreKeyDirectoryFileSnapshot struct {
+	SchemaVersion int                                 `json:"schema_version"`
+	Backend       string                              `json:"backend"`
+	Checksum      string                              `json:"checksum"`
+	State         publicPreKeyDirectoryFileSnapshotV1 `json:"state"`
+}
+
+type publicPreKeyDirectoryFileSnapshotV1 struct {
+	Entries map[string]publicPreKeyDirectoryFileEntry `json:"entries"`
+}
+
+type publicPreKeyDirectoryFileEntry struct {
+	Bundle                 *contracts.PreKeyBundle         `json:"bundle"`
+	PublicMetadata         *contracts.PublicPreKeyMetadata `json:"public_metadata"`
+	BundleSHA256           string                          `json:"bundle_sha256"`
+	IdentityKeyFingerprint string                          `json:"identity_key_fingerprint"`
 }
 
 var (
@@ -55,18 +85,33 @@ func (m *publicPreKeyDirectoryModule) Init() error {
 	if ref == "" {
 		return fmt.Errorf("signal public pre-key directory: directory_ref is required")
 	}
-	backend := strings.ToLower(firstNonEmpty(cfg.GetBackend(), "memory"))
-	if backend != "memory" {
+	backend := strings.ToLower(firstNonEmpty(cfg.GetBackend(), publicPreKeyDirectoryBackendMemory))
+	if backend != publicPreKeyDirectoryBackendMemory && backend != publicPreKeyDirectoryBackendFile {
 		return fmt.Errorf("signal public pre-key directory: unsupported backend %q", backend)
 	}
-	if strings.ToLower(cfg.GetPolicyMode()) == "production" {
-		return fmt.Errorf("signal public pre-key directory: production policy requires a durable backend")
+	if signalProductionPolicyMode(cfg.GetPolicyMode()) {
+		return fmt.Errorf("signal public pre-key directory: production policy requires a host-managed backend")
+	}
+	if backend == publicPreKeyDirectoryBackendFile {
+		if !cfg.GetAllowFileBackend() {
+			return fmt.Errorf("signal public pre-key directory: file backend requires allow_file_backend")
+		}
+		if cfg.GetStoragePath() == "" {
+			return fmt.Errorf("signal public pre-key directory: file backend requires storage_path")
+		}
 	}
 	directory := &publicPreKeyDirectory{
 		ref:               ref,
+		backend:           backend,
+		storagePath:       cfg.GetStoragePath(),
 		defaultTTLSeconds: cfg.GetDefaultTtlSeconds(),
 		maxEntries:        cfg.GetMaxEntries(),
 		entries:           map[string]publicPreKeyDirectoryEntry{},
+	}
+	if backend == publicPreKeyDirectoryBackendFile {
+		if err := directory.loadFromFile(); err != nil {
+			return fmt.Errorf("signal public pre-key directory: %w", err)
+		}
 	}
 	publicPreKeyDirectoriesMu.Lock()
 	publicPreKeyDirectories[ref] = directory
@@ -134,11 +179,21 @@ func ExecuteSignalPublicPreKeyPublish(
 	}
 
 	directory.mu.Lock()
+	previous, hadPrevious := directory.entries[intakeRef]
 	if _, ok := directory.entries[intakeRef]; !ok && directory.maxEntries > 0 && uint32(len(directory.entries)) >= directory.maxEntries {
 		directory.mu.Unlock()
 		return nil, fmt.Errorf("signal public pre-key publish: directory %q max_entries reached", directory.ref)
 	}
 	directory.entries[intakeRef] = entry
+	if err := directory.persistLocked(); err != nil {
+		if hadPrevious {
+			directory.entries[intakeRef] = previous
+		} else {
+			delete(directory.entries, intakeRef)
+		}
+		directory.mu.Unlock()
+		return nil, fmt.Errorf("signal public pre-key publish: persist directory: %w", err)
+	}
 	directory.mu.Unlock()
 
 	return &sdk.TypedStepResult[*contracts.PublicPreKeyPublishOutput]{
@@ -219,6 +274,129 @@ func lookupPublicPreKeyDirectory(ref string) (*publicPreKeyDirectory, error) {
 	return directory, nil
 }
 
+func (d *publicPreKeyDirectory) loadFromFile() error {
+	raw, err := os.ReadFile(d.storagePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read public directory file: %w", err)
+	}
+	var snapshot publicPreKeyDirectoryFileSnapshot
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		return fmt.Errorf("decode public directory file: %w", err)
+	}
+	if snapshot.SchemaVersion != publicPreKeyDirectorySchemaVersion {
+		return fmt.Errorf("unsupported public directory file schema_version=%d", snapshot.SchemaVersion)
+	}
+	if snapshot.Backend != publicPreKeyDirectoryBackendFile {
+		return fmt.Errorf("public directory file backend=%q, want %q", snapshot.Backend, publicPreKeyDirectoryBackendFile)
+	}
+	if snapshot.Checksum == "" {
+		return fmt.Errorf("public directory file checksum is required")
+	}
+	expected, err := publicPreKeyDirectoryChecksum(snapshot.SchemaVersion, snapshot.Backend, snapshot.State)
+	if err != nil {
+		return err
+	}
+	if snapshot.Checksum != expected {
+		return fmt.Errorf("public directory file checksum mismatch")
+	}
+	loaded := make(map[string]publicPreKeyDirectoryEntry, len(snapshot.State.Entries))
+	for intakeRef, fileEntry := range snapshot.State.Entries {
+		if intakeRef == "" || fileEntry.PublicMetadata == nil || fileEntry.PublicMetadata.GetIntakeRef() != intakeRef {
+			return fmt.Errorf("public directory file contains invalid intake ref %q", intakeRef)
+		}
+		if fileEntry.Bundle == nil {
+			return fmt.Errorf("public directory file contains nil bundle for %q", intakeRef)
+		}
+		bundleSHA256, err := hashPreKeyBundle(fileEntry.Bundle)
+		if err != nil {
+			return fmt.Errorf("hash public directory bundle %q: %w", intakeRef, err)
+		}
+		if fileEntry.BundleSHA256 == "" || fileEntry.BundleSHA256 != bundleSHA256 {
+			return fmt.Errorf("public directory file bundle_sha256 mismatch for %q", intakeRef)
+		}
+		identityFingerprint := identityKeyFingerprint(fileEntry.Bundle.GetIdentityKey())
+		if fileEntry.IdentityKeyFingerprint == "" || fileEntry.IdentityKeyFingerprint != identityFingerprint {
+			return fmt.Errorf("public directory file identity_key_fingerprint mismatch for %q", intakeRef)
+		}
+		loaded[intakeRef] = publicPreKeyDirectoryEntry{
+			bundle:                 clonePreKeyBundle(fileEntry.Bundle),
+			metadata:               clonePublicPreKeyMetadata(fileEntry.PublicMetadata),
+			bundleSHA256:           fileEntry.BundleSHA256,
+			identityKeyFingerprint: fileEntry.IdentityKeyFingerprint,
+		}
+	}
+	if d.maxEntries > 0 && uint32(len(loaded)) > d.maxEntries {
+		return fmt.Errorf("public directory file contains %d entries, max_entries=%d", len(loaded), d.maxEntries)
+	}
+	d.entries = loaded
+	return nil
+}
+
+func (d *publicPreKeyDirectory) persistLocked() error {
+	if d.backend != publicPreKeyDirectoryBackendFile {
+		return nil
+	}
+	snapshot := publicPreKeyDirectoryFileSnapshot{
+		SchemaVersion: publicPreKeyDirectorySchemaVersion,
+		Backend:       publicPreKeyDirectoryBackendFile,
+		State:         d.fileSnapshotLocked(),
+	}
+	checksum, err := publicPreKeyDirectoryChecksum(snapshot.SchemaVersion, snapshot.Backend, snapshot.State)
+	if err != nil {
+		return err
+	}
+	snapshot.Checksum = checksum
+	raw, err := json.MarshalIndent(snapshot, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode public directory file: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(d.storagePath), 0o700); err != nil {
+		return fmt.Errorf("create public directory file dir: %w", err)
+	}
+	tmp := d.storagePath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return fmt.Errorf("write public directory temp file: %w", err)
+	}
+	if err := os.Rename(tmp, d.storagePath); err != nil {
+		return fmt.Errorf("replace public directory file: %w", err)
+	}
+	return nil
+}
+
+func (d *publicPreKeyDirectory) fileSnapshotLocked() publicPreKeyDirectoryFileSnapshotV1 {
+	state := publicPreKeyDirectoryFileSnapshotV1{Entries: make(map[string]publicPreKeyDirectoryFileEntry, len(d.entries))}
+	for intakeRef, entry := range d.entries {
+		state.Entries[intakeRef] = publicPreKeyDirectoryFileEntry{
+			Bundle:                 clonePreKeyBundle(entry.bundle),
+			PublicMetadata:         clonePublicPreKeyMetadata(entry.metadata),
+			BundleSHA256:           entry.bundleSHA256,
+			IdentityKeyFingerprint: entry.identityKeyFingerprint,
+		}
+	}
+	return state
+}
+
+func publicPreKeyDirectoryChecksum(schemaVersion int, backend string, state publicPreKeyDirectoryFileSnapshotV1) (string, error) {
+	canonical := struct {
+		SchemaVersion int                                 `json:"schema_version"`
+		Backend       string                              `json:"backend"`
+		State         publicPreKeyDirectoryFileSnapshotV1 `json:"state"`
+	}{
+		SchemaVersion: schemaVersion,
+		Backend:       backend,
+		State:         state,
+	}
+	raw, err := json.Marshal(canonical)
+	if err != nil {
+		return "", fmt.Errorf("checksum public directory file: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
 func publicPreKeyResolveDenied(directoryRef, intakeRef, audienceRef, status string, metadata *contracts.PublicPreKeyMetadata) *sdk.TypedStepResult[*contracts.PublicPreKeyResolveOutput] {
 	if metadata != nil {
 		metadata = clonePublicPreKeyMetadata(metadata)
@@ -232,6 +410,15 @@ func publicPreKeyResolveDenied(directoryRef, intakeRef, audienceRef, status stri
 			Status:         status,
 			PublicMetadata: metadata,
 		},
+	}
+}
+
+func signalProductionPolicyMode(mode string) bool {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "production", "prod":
+		return true
+	default:
+		return false
 	}
 }
 

@@ -94,10 +94,14 @@ and encrypted upload flows. A host app publishes an intake bundle with
 `step.signal_public_prekey_resolve` and then use the existing encrypt/blob
 steps to send ciphertext. Directory outputs contain public bundle material,
 bundle hash, public identity-key fingerprint, expiry, audience, and redacted
-metadata only. The first backend is `memory`; `policy_mode: production` rejects
-it until a durable host-managed backend is designed. This module does not
-contact the official Signal service, implement one-time pre-key depletion,
-package a browser SDK, provide sealed sender, or solve intake abuse controls.
+metadata only. The default backend is `memory`. The explicit `file` backend
+requires `allow_file_backend: true` and `storage_path`, writes a
+schema-versioned checksum snapshot through a temp-file plus rename sequence,
+and reloads published entries after restart. `policy_mode: production` rejects
+both local backends until a durable host-managed backend is designed. This
+module does not contact the official Signal service, implement one-time pre-key
+depletion, package a browser SDK, provide sealed sender, or solve intake abuse
+controls.
 
 `signal.envelope_store` keeps queued outbox and inbox payloads as Signal
 ciphertext plus redacted routing metadata. The memory backend is intended for
