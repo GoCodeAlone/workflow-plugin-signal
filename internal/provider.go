@@ -44,6 +44,7 @@ var signalModuleTypes = []string{
 	"signal.custody_store",
 	"signal.envelope_store",
 	"signal.account_ref",
+	"signal.public_prekey_directory",
 	"trigger.signal_envelope",
 	"trigger.signal_service_envelope",
 }
@@ -89,6 +90,8 @@ var signalStepTypes = []string{
 	"step.signal_inbox_decrypt",
 	"step.signal_blob_encrypt",
 	"step.signal_blob_decrypt",
+	"step.signal_public_prekey_publish",
+	"step.signal_public_prekey_resolve",
 }
 
 // TypedModuleTypes implements sdk.TypedModuleProvider.
@@ -147,6 +150,11 @@ func (p *SignalProvider) CreateTypedModule(typeName, name string, config *anypb.
 	case "signal.account_ref":
 		factory := sdk.NewTypedModuleFactory(typeName, &contracts.AccountRefConfig{}, func(name string, cfg *contracts.AccountRefConfig) (sdk.ModuleInstance, error) {
 			return newAccountRefModule(name, cfg)
+		})
+		return factory.CreateTypedModule(typeName, name, config)
+	case "signal.public_prekey_directory":
+		factory := sdk.NewTypedModuleFactory(typeName, &contracts.PublicPreKeyDirectoryConfig{}, func(name string, cfg *contracts.PublicPreKeyDirectoryConfig) (sdk.ModuleInstance, error) {
+			return newPublicPreKeyDirectoryModule(name, cfg), nil
 		})
 		return factory.CreateTypedModule(typeName, name, config)
 	case "trigger.signal_envelope":
@@ -491,6 +499,22 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalBlobDecrypt,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_public_prekey_publish":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.PublicPreKeyPublishConfig{},
+			&contracts.PublicPreKeyPublishInput{},
+			ExecuteSignalPublicPreKeyPublish,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_public_prekey_resolve":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.PublicPreKeyResolveConfig{},
+			&contracts.PublicPreKeyResolveInput{},
+			ExecuteSignalPublicPreKeyResolve,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	}
 	return nil, fmt.Errorf("%w: step type %q", sdk.ErrTypedContractNotHandled, typeName)
 }
@@ -515,6 +539,7 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			moduleContract("signal.custody_store", pkg+"CustodyStoreConfig"),
 			moduleContract("signal.envelope_store", pkg+"EnvelopeStoreConfig"),
 			moduleContract("signal.account_ref", pkg+"AccountRefConfig"),
+			moduleContract("signal.public_prekey_directory", pkg+"PublicPreKeyDirectoryConfig"),
 			moduleContract("trigger.signal_envelope", pkg+"EnvelopeTriggerConfig"),
 			moduleContract("trigger.signal_service_envelope", pkg+"ServiceEnvelopeTriggerConfig"),
 			stepContract("step.signal_session_prepare", pkg+"SessionPrepareConfig", pkg+"SessionPrepareInput", pkg+"SessionPrepareOutput"),
@@ -557,6 +582,8 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_inbox_decrypt", pkg+"InboxDecryptConfig", pkg+"InboxDecryptInput", pkg+"InboxDecryptOutput"),
 			stepContract("step.signal_blob_encrypt", pkg+"BlobEncryptConfig", pkg+"BlobEncryptInput", pkg+"BlobEncryptOutput"),
 			stepContract("step.signal_blob_decrypt", pkg+"BlobDecryptConfig", pkg+"BlobDecryptInput", pkg+"BlobDecryptOutput"),
+			stepContract("step.signal_public_prekey_publish", pkg+"PublicPreKeyPublishConfig", pkg+"PublicPreKeyPublishInput", pkg+"PublicPreKeyPublishOutput"),
+			stepContract("step.signal_public_prekey_resolve", pkg+"PublicPreKeyResolveConfig", pkg+"PublicPreKeyResolveInput", pkg+"PublicPreKeyResolveOutput"),
 		},
 	}
 }

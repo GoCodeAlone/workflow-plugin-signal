@@ -39,6 +39,7 @@ func TestSignalProviderDeclaresStrictPhaseOneContracts(t *testing.T) {
 		"signal.custody_store",
 		"signal.envelope_store",
 		"signal.account_ref",
+		"signal.public_prekey_directory",
 		"trigger.signal_envelope",
 		"trigger.signal_service_envelope",
 	})
@@ -83,6 +84,8 @@ func TestSignalProviderDeclaresStrictPhaseOneContracts(t *testing.T) {
 		"step.signal_inbox_decrypt",
 		"step.signal_blob_encrypt",
 		"step.signal_blob_decrypt",
+		"step.signal_public_prekey_publish",
+		"step.signal_public_prekey_resolve",
 	})
 
 	registry := contractProvider.ContractRegistry()
@@ -134,6 +137,7 @@ func TestSignalProviderDeclaresStrictPhaseOneContracts(t *testing.T) {
 		"module:signal.custody_store",
 		"module:signal.envelope_store",
 		"module:signal.account_ref",
+		"module:signal.public_prekey_directory",
 		"module:trigger.signal_envelope",
 		"module:trigger.signal_service_envelope",
 		"step:step.signal_session_prepare",
@@ -176,6 +180,8 @@ func TestSignalProviderDeclaresStrictPhaseOneContracts(t *testing.T) {
 		"step:step.signal_inbox_decrypt",
 		"step:step.signal_blob_encrypt",
 		"step:step.signal_blob_decrypt",
+		"step:step.signal_public_prekey_publish",
+		"step:step.signal_public_prekey_resolve",
 	} {
 		if _, ok := contractsByKey[key]; !ok {
 			t.Fatalf("missing contract %s", key)
@@ -210,6 +216,7 @@ func TestPluginJSONCapabilitiesMatchRuntimeProvider(t *testing.T) {
 		"signal.custody_store",
 		"signal.envelope_store",
 		"signal.account_ref",
+		"signal.public_prekey_directory",
 	})
 	assertStringSet(t, manifest.Capabilities.TriggerTypes, []string{
 		"trigger.signal_envelope",
