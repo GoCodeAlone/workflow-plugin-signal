@@ -219,6 +219,64 @@ message InboxDecryptOutput {
   EnvelopeQueueMetadata metadata = 4;
 }
 
+message BlobCiphertext {
+  string blob_ref = 1;
+  string algorithm = 2;
+  bytes nonce = 3;
+  bytes ciphertext = 4;
+  string ciphertext_sha256 = 5;
+  uint64 size = 6;
+}
+
+message BlobEncryptConfig {
+  string identity_ref = 1;
+}
+
+message BlobEncryptInput {
+  string identity_ref = 1;
+  string remote_id = 2;
+  uint32 remote_device_id = 3;
+  PreKeyBundle remote_bundle = 4;
+  string blob_ref = 5;
+  string filename = 6;
+  string content_type = 7;
+  bytes plaintext = 8;
+  string aad_context = 9;
+  int64 requested_at_unix = 10;
+}
+
+message BlobEncryptOutput {
+  BlobCiphertext blob = 1;
+  SignalEnvelope manifest_envelope = 2;
+  string manifest_ref = 3;
+}
+
+message BlobDecryptConfig {
+  string identity_ref = 1;
+  string required_principal = 2;
+}
+
+message BlobDecryptInput {
+  string identity_ref = 1;
+  string principal = 2;
+  string custody_ref = 3;
+  string authz_ref = 4;
+  SignalEnvelope manifest_envelope = 5;
+  BlobCiphertext blob = 6;
+}
+
+message BlobDecryptOutput {
+  bool denied = 1;
+  string error = 2;
+  bytes plaintext = 3;
+  string blob_ref = 4;
+  string filename = 5;
+  string content_type = 6;
+  string plaintext_sha256 = 7;
+  string ciphertext_sha256 = 8;
+  bool verified = 9;
+}
+
 message AccountKeysConfig {
   string entropy_pool = 1;
   bytes aci = 2;

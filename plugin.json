@@ -74,7 +74,9 @@
     "step.signal_outbox_enqueue",
     "step.signal_outbox_claim",
     "step.signal_inbox_receive",
-    "step.signal_inbox_decrypt"
+    "step.signal_inbox_decrypt",
+    "step.signal_blob_encrypt",
+    "step.signal_blob_decrypt"
   ],
   "capabilities": {
     "configProvider": false,
@@ -128,7 +130,9 @@
       "step.signal_outbox_enqueue",
       "step.signal_outbox_claim",
       "step.signal_inbox_receive",
-      "step.signal_inbox_decrypt"
+      "step.signal_inbox_decrypt",
+      "step.signal_blob_encrypt",
+      "step.signal_blob_decrypt"
     ],
     "triggerTypes": [
       "trigger.signal_envelope",

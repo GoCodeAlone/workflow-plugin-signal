@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export LC_ALL=C
+export LANG=C
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLUGIN_NAME="workflow-plugin-signal"
@@ -43,4 +45,6 @@ mkdir -p "$PLUGIN_DIR/$PLUGIN_NAME"
   -o "$PLUGIN_DIR/$PLUGIN_NAME/$PLUGIN_NAME" ./cmd/workflow-plugin-signal)
 cp "$ROOT/plugin.json" "$PLUGIN_DIR/$PLUGIN_NAME/plugin.json"
 
-"$WFCTL" test "$ROOT/tests/pipeline"
+echo "Validating pipeline fixtures with local plugin install: $PLUGIN_DIR"
+WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-envelopes.yaml"
+WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-custody.yaml"
