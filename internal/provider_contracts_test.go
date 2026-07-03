@@ -339,8 +339,8 @@ func TestLibsignalServiceGoPinnedForOperationAdapters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read go.mod: %v", err)
 	}
-	if !strings.Contains(string(raw), "github.com/GoCodeAlone/libsignal-service-go v0.5.0") {
-		t.Fatalf("go.mod does not pin libsignal-service-go v0.5.0:\n%s", raw)
+	if !strings.Contains(string(raw), "github.com/GoCodeAlone/libsignal-service-go v0.6.0") {
+		t.Fatalf("go.mod does not pin libsignal-service-go v0.6.0:\n%s", raw)
 	}
 }
 

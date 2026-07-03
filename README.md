@@ -40,7 +40,7 @@ make install-local
 - `step.signal_service_compliance_check` - report official-service readiness requirements, blocked live actions, and upstream service metadata without opening live transport.
 - `step.signal_service_policy_check` - evaluate live-service approval metadata and requested actions without opening live transport.
 - `step.signal_service_approval_validate` - validate machine-checkable live-service approval metadata and return denial reasons.
-- `step.signal_service_live_submit` - submit fake/sandbox service operations through a registered transport or return a no-egress live denial.
+- `step.signal_service_live_submit` - submit fake/sandbox service operations through a registered transport or return a no-egress live denial/dry-run acceptance.
 - `step.signal_service_register_prepare` - build a register operation envelope without submitting it, enriched from registered account/custody refs when available.
 - `step.signal_service_link_prepare` - build a linked-device operation envelope with consent, revocation, and unlink proof metadata.
 - `step.signal_service_send_prepare` - build a send operation envelope using recipient and payload refs only, with custody attestation metadata when account custody is registered.
@@ -153,10 +153,14 @@ classifications rather than claiming upstream parity without vector proof.
 
 `step.signal_service_live_submit` supports fake and sandbox transport exercises
 for register, linked device, send, receive, username reserve, backup
-upload/download, and challenge response operations. Live mode returns a denied
-result unless the approval package is machine-checkable and complete; this
-plugin still ships no official Signal service endpoint constants or automatic
-production egress.
+upload/download, and challenge response operations. Live mode never invokes a
+bundled production endpoint. Incomplete approval packages return
+`status: denied` with `approval_ready: false`; complete approval packages without
+`egress_dry_run` return `status: denied`, `approval_ready: true`, and denial
+reason `egress_dry_run_required`; complete approval packages with
+`egress_dry_run: true` return `status: dry_run_accepted`,
+`approval_ready: true`, `egress_dry_run: true`, and
+`live_egress_attempted: false` without constructing a fake/sandbox transport.
 
 `scenarios/signal-service-operator-fixture` documents the local operator-fixture
 path for operation-specific prepare/admit steps. The fixture uses loopback

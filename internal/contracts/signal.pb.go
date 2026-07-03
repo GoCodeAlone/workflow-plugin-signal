@@ -6536,6 +6536,8 @@ type ServiceSubmitOutput struct {
 	AuditRef            string                 `protobuf:"bytes,11,opt,name=audit_ref,json=auditRef,proto3" json:"audit_ref,omitempty"`
 	LiveEgressAttempted bool                   `protobuf:"varint,12,opt,name=live_egress_attempted,json=liveEgressAttempted,proto3" json:"live_egress_attempted,omitempty"`
 	DeniedReasons       []string               `protobuf:"bytes,13,rep,name=denied_reasons,json=deniedReasons,proto3" json:"denied_reasons,omitempty"`
+	ApprovalReady       bool                   `protobuf:"varint,14,opt,name=approval_ready,json=approvalReady,proto3" json:"approval_ready,omitempty"`
+	EgressDryRun        bool                   `protobuf:"varint,15,opt,name=egress_dry_run,json=egressDryRun,proto3" json:"egress_dry_run,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -6659,6 +6661,20 @@ func (x *ServiceSubmitOutput) GetDeniedReasons() []string {
 		return x.DeniedReasons
 	}
 	return nil
+}
+
+func (x *ServiceSubmitOutput) GetApprovalReady() bool {
+	if x != nil {
+		return x.ApprovalReady
+	}
+	return false
+}
+
+func (x *ServiceSubmitOutput) GetEgressDryRun() bool {
+	if x != nil {
+		return x.EgressDryRun
+	}
+	return false
 }
 
 type LinkedDeviceCeremony struct {
@@ -10346,7 +10362,7 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x0ecredential_ref\x18\x14 \x01(\tR\rcredentialRef\x123\n" +
 	"\x16non_exportable_key_ref\x18\x15 \x01(\tR\x13nonExportableKeyRef\x12/\n" +
 	"\x13expired_credentials\x18\x16 \x01(\bR\x12expiredCredentials\x12G\n" +
-	"\bapproval\x18\x17 \x01(\v2+.workflow.plugins.signal.v1.ApprovalPackageR\bapproval\"\xdb\x04\n" +
+	"\bapproval\x18\x17 \x01(\v2+.workflow.plugins.signal.v1.ApprovalPackageR\bapproval\"\xa8\x05\n" +
 	"\x13ServiceSubmitOutput\x12#\n" +
 	"\rtransport_ref\x18\x01 \x01(\tR\ftransportRef\x12%\n" +
 	"\x0etransport_mode\x18\x02 \x01(\tR\rtransportMode\x12\x1c\n" +
@@ -10365,7 +10381,9 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	" \x01(\tR\rcredentialRef\x12\x1b\n" +
 	"\taudit_ref\x18\v \x01(\tR\bauditRef\x122\n" +
 	"\x15live_egress_attempted\x18\f \x01(\bR\x13liveEgressAttempted\x12%\n" +
-	"\x0edenied_reasons\x18\r \x03(\tR\rdeniedReasons\x1a=\n" +
+	"\x0edenied_reasons\x18\r \x03(\tR\rdeniedReasons\x12%\n" +
+	"\x0eapproval_ready\x18\x0e \x01(\bR\rapprovalReady\x12$\n" +
+	"\x0eegress_dry_run\x18\x0f \x01(\bR\fegressDryRun\x1a=\n" +
 	"\x0fSecretRefsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xea\x01\n" +

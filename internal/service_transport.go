@@ -119,6 +119,9 @@ func ExecuteSignalServiceLiveSubmit(
 	if operation == "" {
 		return nil, fmt.Errorf("signal service submit: operation is required")
 	}
+	if transportCfg.Mode == serviceclient.TransportModeLive {
+		return liveSubmitPreflightResult(req.Config, req.Input, transportRef, operation, account, meta, transportCfg), nil
+	}
 	if req.Input.GetExpiredCredentials() {
 		opts = append(opts, fake.WithExpiredCredentials())
 	}
@@ -260,19 +263,70 @@ func deniedSubmitResult(cfg *contracts.ServiceLiveSubmitConfig, in *contracts.Se
 	if in.GetApproval() != nil {
 		approval = in.GetApproval()
 	}
-	reasons := servicepolicy.ValidateApprovalPackage(approvalPackageFromContract(approval), time.Now().UTC(), operationActions(in.GetOperation())).DeniedReasons
+	approvalPackage := approvalPackageFromContract(approval)
+	report := servicepolicy.ValidateApprovalPackage(approvalPackage, time.Now().UTC(), operationActions(in.GetOperation()))
+	reasons := append([]string(nil), report.DeniedReasons...)
 	if len(reasons) == 0 && err != nil {
 		reasons = []string{err.Error()}
+	}
+	return deniedSubmitResultWithReport(cfg, in, reasons, report.LiveAllowed, approvalPackage.EgressPolicy.DryRun, "")
+}
+
+func liveSubmitPreflightResult(
+	cfg *contracts.ServiceLiveSubmitConfig,
+	in *contracts.ServiceLiveSubmitInput,
+	transportRef string,
+	operation string,
+	account *signalAccountRef,
+	meta serviceclient.RequestMetadata,
+	transportCfg serviceclient.TransportConfig,
+) *sdk.TypedStepResult[*contracts.ServiceSubmitOutput] {
+	report := servicepolicy.ValidateApprovalPackage(transportCfg.ApprovalPackage, time.Now().UTC(), operationActions(operation))
+	if !report.LiveAllowed {
+		return deniedSubmitResultWithReport(cfg, in, report.DeniedReasons, false, transportCfg.ApprovalPackage.EgressPolicy.DryRun, string(serviceclient.TransportModeLive))
+	}
+	if !transportCfg.ApprovalPackage.EgressPolicy.DryRun {
+		return deniedSubmitResultWithReport(cfg, in, []string{"egress_dry_run_required"}, true, false, string(serviceclient.TransportModeLive))
+	}
+	return dryRunSubmitResult(transportRef, operation, account, meta)
+}
+
+func dryRunSubmitResult(transportRef, operation string, account *signalAccountRef, meta serviceclient.RequestMetadata) *sdk.TypedStepResult[*contracts.ServiceSubmitOutput] {
+	return &sdk.TypedStepResult[*contracts.ServiceSubmitOutput]{
+		Output: &contracts.ServiceSubmitOutput{
+			TransportRef:        transportRef,
+			TransportMode:       string(serviceclient.TransportModeLive),
+			Operation:           operation,
+			AccountRef:          safeSignalRef(account.ref),
+			DeviceRef:           safeSignalRef(meta.DeviceRef),
+			Status:              "dry_run_accepted",
+			AuditRef:            safeSignalRef(meta.AuditRef),
+			LiveEgressAttempted: false,
+			ApprovalReady:       true,
+			EgressDryRun:        true,
+		},
+	}
+}
+
+func deniedSubmitResultWithReport(cfg *contracts.ServiceLiveSubmitConfig, in *contracts.ServiceLiveSubmitInput, reasons []string, approvalReady bool, egressDryRun bool, transportMode string) *sdk.TypedStepResult[*contracts.ServiceSubmitOutput] {
+	approval := cfg.GetApproval()
+	if in.GetApproval() != nil {
+		approval = in.GetApproval()
+	}
+	if len(reasons) == 0 {
+		reasons = servicepolicy.ValidateApprovalPackage(approvalPackageFromContract(approval), time.Now().UTC(), operationActions(in.GetOperation())).DeniedReasons
 	}
 	return &sdk.TypedStepResult[*contracts.ServiceSubmitOutput]{
 		Output: &contracts.ServiceSubmitOutput{
 			TransportRef:        firstNonEmpty(in.GetTransportRef(), cfg.GetTransportRef()),
-			TransportMode:       firstNonEmpty(in.GetMode(), cfg.GetMode()),
+			TransportMode:       firstNonEmpty(transportMode, in.GetMode(), cfg.GetMode()),
 			Operation:           in.GetOperation(),
 			AccountRef:          safeSignalRef(firstNonEmpty(in.GetAccountRef(), cfg.GetAccountRef())),
 			Status:              "denied",
 			LiveEgressAttempted: false,
 			DeniedReasons:       reasons,
+			ApprovalReady:       approvalReady,
+			EgressDryRun:        egressDryRun,
 		},
 	}
 }

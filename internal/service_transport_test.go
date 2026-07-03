@@ -134,11 +134,100 @@ func TestServiceLiveSubmitRefusesIncompleteLiveWithoutEgress(t *testing.T) {
 	if out.GetStatus() != "denied" {
 		t.Fatalf("status = %q, want denied", out.GetStatus())
 	}
+	if out.GetApprovalReady() {
+		t.Fatalf("approval_ready = true, want false: %+v", out)
+	}
+	if out.GetEgressDryRun() {
+		t.Fatalf("egress_dry_run = true, want false: %+v", out)
+	}
 	if len(out.GetDeniedReasons()) == 0 {
 		t.Fatalf("denied reasons empty: %+v", out)
 	}
 	if got := len(signalServiceTransportRecords("")); got != 0 {
 		t.Fatalf("fake transport records = %d, want no egress", got)
+	}
+	if got := serviceTestLedgerSize(); got != 0 {
+		t.Fatalf("service test ledger entries = %d, want no egress", got)
+	}
+}
+
+func TestServiceLiveSubmitLiveRequiresDryRunEvenWithApproval(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	registerServiceTestAccount(t)
+
+	result, err := ExecuteSignalServiceLiveSubmit(context.Background(), sdk.TypedStepRequest[*contracts.ServiceLiveSubmitConfig, *contracts.ServiceLiveSubmitInput]{
+		Config: &contracts.ServiceLiveSubmitConfig{Mode: "live", AccountRef: "account-a", Approval: completeServiceApproval(false)},
+		Input: &contracts.ServiceLiveSubmitInput{
+			Operation:      "send",
+			IdempotencyKey: "live-send-approved-no-dry-run",
+			RecipientRef:   "recipient://bob",
+			PayloadRef:     "payload://ciphertext/1",
+		},
+	})
+	if err != nil {
+		t.Fatalf("live submit should return denial output, not error: %v", err)
+	}
+	out := result.Output
+	if out.GetStatus() != "denied" {
+		t.Fatalf("status = %q, want denied", out.GetStatus())
+	}
+	if !out.GetApprovalReady() {
+		t.Fatalf("approval_ready = false, want true: %+v", out)
+	}
+	if out.GetEgressDryRun() {
+		t.Fatalf("egress_dry_run = true, want false: %+v", out)
+	}
+	if !containsString(out.GetDeniedReasons(), "egress_dry_run_required") {
+		t.Fatalf("missing egress_dry_run_required in %v", out.GetDeniedReasons())
+	}
+	if out.GetLiveEgressAttempted() {
+		t.Fatalf("live egress attempted on no-dry-run approval: %+v", out)
+	}
+	if got := len(signalServiceTransportRecords("")); got != 0 {
+		t.Fatalf("fake transport records = %d, want no egress", got)
+	}
+	if got := serviceTestLedgerSize(); got != 0 {
+		t.Fatalf("service test ledger entries = %d, want no egress", got)
+	}
+}
+
+func TestServiceLiveSubmitLiveDryRunDoesNotUseTransport(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	registerServiceTestAccount(t)
+
+	result, err := ExecuteSignalServiceLiveSubmit(context.Background(), sdk.TypedStepRequest[*contracts.ServiceLiveSubmitConfig, *contracts.ServiceLiveSubmitInput]{
+		Config: &contracts.ServiceLiveSubmitConfig{Mode: "live", AccountRef: "account-a", Approval: completeServiceApproval(true)},
+		Input: &contracts.ServiceLiveSubmitInput{
+			Operation:      "send",
+			IdempotencyKey: "live-send-approved-dry-run",
+			RecipientRef:   "recipient://bob",
+			PayloadRef:     "payload://ciphertext/1",
+		},
+	})
+	if err != nil {
+		t.Fatalf("live dry-run submit: %v", err)
+	}
+	out := result.Output
+	if out.GetStatus() != "dry_run_accepted" {
+		t.Fatalf("status = %q, want dry_run_accepted", out.GetStatus())
+	}
+	if !out.GetApprovalReady() {
+		t.Fatalf("approval_ready = false, want true: %+v", out)
+	}
+	if !out.GetEgressDryRun() {
+		t.Fatalf("egress_dry_run = false, want true: %+v", out)
+	}
+	if out.GetLiveEgressAttempted() {
+		t.Fatalf("live egress attempted on dry-run approval: %+v", out)
+	}
+	if len(out.GetDeniedReasons()) != 0 {
+		t.Fatalf("dry-run denied reasons = %v, want empty", out.GetDeniedReasons())
+	}
+	if got := len(signalServiceTransportRecords("")); got != 0 {
+		t.Fatalf("fake transport records = %d, want no egress", got)
+	}
+	if got := serviceTestLedgerSize(); got != 0 {
+		t.Fatalf("service test ledger entries = %d, want no egress", got)
 	}
 }
 
@@ -234,6 +323,42 @@ func registerServiceTransportForTest(t *testing.T, ref, mode, sandboxEndpoint st
 	if err := module.Init(); err != nil {
 		t.Fatalf("transport init %s: %v", ref, err)
 	}
+}
+
+func completeServiceApproval(dryRun bool) *contracts.ApprovalPackage {
+	expires := time.Now().Add(time.Hour).Unix()
+	return &contracts.ApprovalPackage{
+		OperatorApprovalId:              "approval://signal-live/1",
+		OperatorApprovalScope:           "signal-live",
+		OperatorApprovalExpiresUnix:     expires,
+		ServiceAuthorizationType:        "official-test-endpoint",
+		ServiceAuthorizationEvidenceRef: "evidence://signal/service-auth",
+		ServiceAuthorizationExpiresUnix: expires,
+		AccountRef:                      "account-a",
+		AccountConsentEvidenceRef:       "consent://case/1",
+		AccountConsentExpiresUnix:       expires,
+		CustodyBackend:                  "workflow-host",
+		CustodyKeyHandleRef:             "kms://signal/account-a/device-1",
+		CustodyBackupRef:                "backup://signal/account-a",
+		CustodyRotationRef:              "rotation://signal/account-a",
+		AbuseIdempotencyRequired:        true,
+		AbuseRateLimitRef:               "policy://rate-limit",
+		AbuseRecipientAllowlistRef:      "policy://recipient-allowlist",
+		AbuseChallengePolicyRef:         "policy://challenge",
+		AbuseBackoffPolicyRef:           "policy://backoff",
+		EgressEndpointAllowlist:         []string{"https://signal-sandbox.invalid"},
+		EgressTlsPolicyRef:              "policy://tls",
+		EgressDryRun:                    dryRun,
+		AuditRef:                        "audit://case/1",
+		AuditRetentionRef:               "policy://audit-retention",
+		AuditRedactionRef:               "policy://audit-redaction",
+	}
+}
+
+func serviceTestLedgerSize() int {
+	signalServiceTestLedgerMu.Lock()
+	defer signalServiceTestLedgerMu.Unlock()
+	return len(signalServiceTestLedger)
 }
 
 func jsonContains(raw []byte, value string) bool {

@@ -694,6 +694,8 @@ message ServiceSubmitOutput {
   string audit_ref = 11;
   bool live_egress_attempted = 12;
   repeated string denied_reasons = 13;
+  bool approval_ready = 14;
+  bool egress_dry_run = 15;
 }
 
 message LinkedDeviceCeremony {
