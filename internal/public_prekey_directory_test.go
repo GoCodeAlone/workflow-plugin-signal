@@ -1,7 +1,11 @@
 package internal
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -171,6 +175,232 @@ func TestPublicPreKeyDirectoryMaxEntriesAllowsUpdatesOnly(t *testing.T) {
 		IntakeRef:    "intake://one",
 		IdentityRef:  "host",
 	})
+}
+
+func TestPublicPreKeyDirectoryFileBackendPersistsAndReloads(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	registerPublicPreKeyIdentity(t)
+	path := filepath.Join(t.TempDir(), "public-directory.json")
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:      "directory://file",
+		Backend:           "file",
+		StoragePath:       path,
+		AllowFileBackend:  true,
+		DefaultTtlSeconds: 60,
+	})
+
+	published := publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+		DirectoryRef:    "directory://file",
+		IntakeRef:       "intake://durable",
+		IdentityRef:     "host",
+		AudienceRef:     "audience://public",
+		RequestedAtUnix: 100,
+	})
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read public directory file: %v", err)
+	}
+	var snapshot map[string]any
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		t.Fatalf("decode public directory file: %v", err)
+	}
+	if got := snapshot["schema_version"]; got != float64(1) {
+		t.Fatalf("schema_version = %v, want 1", got)
+	}
+	if got := snapshot["backend"]; got != "file" {
+		t.Fatalf("backend = %v, want file", got)
+	}
+	checksum, _ := snapshot["checksum"].(string)
+	if !strings.HasPrefix(checksum, "sha256:") {
+		t.Fatalf("checksum = %q, want sha256 prefix", checksum)
+	}
+	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
+		t.Fatalf("temp public directory file still exists after save: %v", err)
+	}
+	for _, forbidden := range [][]byte{[]byte("custody://"), []byte("credential://"), []byte("plaintext"), []byte("private-key-material")} {
+		if bytes.Contains(raw, forbidden) {
+			t.Fatalf("public directory file leaked forbidden marker %q: %s", forbidden, raw)
+		}
+	}
+
+	resetPublicPreKeyDirectoriesForTest()
+	reloaded := newPublicPreKeyDirectoryModule("public-file-reloaded", &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:     "directory://file",
+		Backend:          "file",
+		StoragePath:      path,
+		AllowFileBackend: true,
+	})
+	if err := reloaded.Init(); err != nil {
+		t.Fatalf("reload file public directory: %v", err)
+	}
+	resolved := resolvePublicPreKey(t, &contracts.PublicPreKeyResolveInput{
+		DirectoryRef:    "directory://file",
+		IntakeRef:       "intake://durable",
+		AudienceRef:     "audience://public",
+		RequestedAtUnix: 120,
+	})
+	if resolved.Output.GetStatus() != "resolved" {
+		t.Fatalf("resolve after reload status = %q", resolved.Output.GetStatus())
+	}
+	if resolved.Output.GetBundleSha256() != published.Output.GetBundleSha256() {
+		t.Fatalf("reloaded bundle hash = %q, want %q", resolved.Output.GetBundleSha256(), published.Output.GetBundleSha256())
+	}
+}
+
+func TestPublicPreKeyDirectoryFileBackendRejectsUnsafeConfig(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	path := filepath.Join(t.TempDir(), "public-directory.json")
+
+	for _, tc := range []struct {
+		name string
+		cfg  *contracts.PublicPreKeyDirectoryConfig
+	}{
+		{
+			name: "requires allow flag",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef: "directory://file",
+				Backend:      "file",
+				StoragePath:  path,
+			},
+		},
+		{
+			name: "requires storage path",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:     "directory://file",
+				Backend:          "file",
+				AllowFileBackend: true,
+			},
+		},
+		{
+			name: "production rejects file",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:     "directory://file",
+				Backend:          "file",
+				StoragePath:      path,
+				AllowFileBackend: true,
+				PolicyMode:       "production",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			module := newPublicPreKeyDirectoryModule("public-file-invalid", tc.cfg)
+			if err := module.Init(); err == nil {
+				t.Fatal("unsafe file public directory config succeeded")
+			}
+		})
+	}
+}
+
+func TestPublicPreKeyDirectoryRejectsCorruptFileSnapshots(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(t *testing.T, path string)
+	}{
+		{
+			name: "checksum mismatch",
+			mutate: func(t *testing.T, path string) {
+				t.Helper()
+				raw, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("read public directory file: %v", err)
+				}
+				raw = bytes.Replace(raw, []byte("intake://durable"), []byte("intake://tampered"), 1)
+				if err := os.WriteFile(path, raw, 0o600); err != nil {
+					t.Fatalf("write corrupted public directory file: %v", err)
+				}
+			},
+		},
+		{
+			name: "unknown schema",
+			mutate: func(t *testing.T, path string) {
+				t.Helper()
+				raw, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("read public directory file: %v", err)
+				}
+				raw = bytes.Replace(raw, []byte(`"schema_version": 1`), []byte(`"schema_version": 999`), 1)
+				if err := os.WriteFile(path, raw, 0o600); err != nil {
+					t.Fatalf("write unknown schema public directory file: %v", err)
+				}
+			},
+		},
+		{
+			name: "truncated",
+			mutate: func(t *testing.T, path string) {
+				t.Helper()
+				if err := os.WriteFile(path, []byte(`{"schema_version":`), 0o600); err != nil {
+					t.Fatalf("write truncated public directory file: %v", err)
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetPublicPreKeyFixtures(t)
+			registerPublicPreKeyIdentity(t)
+			path := filepath.Join(t.TempDir(), "public-directory.json")
+			initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:     "directory://file",
+				Backend:          "file",
+				StoragePath:      path,
+				AllowFileBackend: true,
+			})
+			publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+				DirectoryRef: "directory://file",
+				IntakeRef:    "intake://durable",
+				IdentityRef:  "host",
+			})
+			resetPublicPreKeyDirectoriesForTest()
+			tc.mutate(t, path)
+
+			module := newPublicPreKeyDirectoryModule("public-file-corrupt", &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:     "directory://file",
+				Backend:          "file",
+				StoragePath:      path,
+				AllowFileBackend: true,
+			})
+			if err := module.Init(); err == nil {
+				t.Fatal("start with corrupt public directory file succeeded")
+			}
+		})
+	}
+}
+
+func TestPublicPreKeyDirectoryFileBackendIgnoresPartialTempSnapshot(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	registerPublicPreKeyIdentity(t)
+	path := filepath.Join(t.TempDir(), "public-directory.json")
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:     "directory://file",
+		Backend:          "file",
+		StoragePath:      path,
+		AllowFileBackend: true,
+	})
+	publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+		DirectoryRef: "directory://file",
+		IntakeRef:    "intake://old",
+		IdentityRef:  "host",
+	})
+	if err := os.WriteFile(path+".tmp", []byte(`{"schema_version": 1, "backend": "file", "state":`), 0o600); err != nil {
+		t.Fatalf("write partial temp public directory file: %v", err)
+	}
+
+	resetPublicPreKeyDirectoriesForTest()
+	restarted := newPublicPreKeyDirectoryModule("public-file-restart", &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:     "directory://file",
+		Backend:          "file",
+		StoragePath:      path,
+		AllowFileBackend: true,
+	})
+	if err := restarted.Init(); err != nil {
+		t.Fatalf("restart public directory with partial temp file: %v", err)
+	}
+	resolved := resolvePublicPreKey(t, &contracts.PublicPreKeyResolveInput{
+		DirectoryRef: "directory://file",
+		IntakeRef:    "intake://old",
+	})
+	if resolved.Output.GetStatus() != "resolved" {
+		t.Fatalf("resolve after partial temp restart = %q", resolved.Output.GetStatus())
+	}
 }
 
 func TestPublicPreKeyOutputRedactsPrivateRefs(t *testing.T) {
