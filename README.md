@@ -24,6 +24,8 @@ make install-local
 ## Step Types
 
 - `step.signal_session_prepare` - create a public pre-key bundle for a local identity store.
+- `step.signal_public_prekey_publish` - publish a host-owned public pre-key bundle for an intake ref.
+- `step.signal_public_prekey_resolve` - resolve a public intake bundle by ref, with expiry and audience checks.
 - `step.signal_encrypt` - encrypt plaintext into a Signal session envelope.
 - `step.signal_decrypt` - decrypt an inbound Signal session envelope after the configured principal gate passes.
 - `step.signal_outbox_enqueue` - queue a ciphertext envelope with sender, recipient, custody, authorization, and message refs.
@@ -76,6 +78,7 @@ make install-local
 - `signal.persistent_custody` - host-secret-backed encrypted local custody for non-exportable key handles.
 - `signal.custody_store` - v2 custody-store contract with backend, KEK, schema, and storage metadata.
 - `signal.account_ref` - account/device/consent/audit refs bound to host custody for fake official-service tests.
+- `signal.public_prekey_directory` - local public intake directory for host-published pre-key bundles.
 - `trigger.signal_envelope` - typed trigger-module contract for encrypted envelope transports.
 - `trigger.signal_service_envelope` - typed trigger-module contract for service-envelope transports; no live stream is opened unless a host supplies an approved transport.
 
@@ -83,6 +86,18 @@ The built-in identity store remains in-memory for application composition and
 conformance testing. Production deployments should bind identities to
 `signal.key_custody` and host-managed persistence before relying on restart
 survival.
+
+`signal.public_prekey_directory` provides a local public-intake directory for
+Workflow apps such as website contact forms, support intake, private reports,
+and encrypted upload flows. A host app publishes an intake bundle with
+`step.signal_public_prekey_publish`; unauthenticated callers resolve it with
+`step.signal_public_prekey_resolve` and then use the existing encrypt/blob
+steps to send ciphertext. Directory outputs contain public bundle material,
+bundle hash, public identity-key fingerprint, expiry, audience, and redacted
+metadata only. The first backend is `memory`; `policy_mode: production` rejects
+it until a durable host-managed backend is designed. This module does not
+contact the official Signal service, implement one-time pre-key depletion,
+package a browser SDK, provide sealed sender, or solve intake abuse controls.
 
 `signal.envelope_store` keeps queued outbox and inbox payloads as Signal
 ciphertext plus redacted routing metadata. The memory backend is intended for
@@ -129,6 +144,8 @@ The standalone `testdata/pipelines/signal-custody.yaml` fixture is validated by
 through `wfctl pipeline run` only in hosts where external plugin loading is
 available for pipeline execution, or after installing the plugin into the host's
 normal plugin path.
+`testdata/pipelines/signal-public-prekeys.yaml` validates the public-intake
+publish/resolve contract against the same locally built external plugin.
 
 Official Signal service registration, linked-device, send, and receive steps
 support deterministic `libsignal-service-go/fake` clients and host-supplied
