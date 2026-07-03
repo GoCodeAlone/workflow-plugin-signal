@@ -1,14 +1,19 @@
 package internal
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +27,11 @@ import (
 const (
 	publicPreKeyDirectoryBackendMemory = "memory"
 	publicPreKeyDirectoryBackendFile   = "file"
+	publicPreKeyDirectoryBackendHTTP   = "http"
 	publicPreKeyDirectorySchemaVersion = 1
+
+	defaultPublicPreKeyDirectoryHTTPTimeout = 5 * time.Second
+	maxPublicPreKeyDirectoryHTTPTimeout     = 60 * time.Second
 )
 
 type publicPreKeyDirectoryModule struct {
@@ -35,6 +44,10 @@ type publicPreKeyDirectory struct {
 	ref               string
 	backend           string
 	storagePath       string
+	endpointURL       *url.URL
+	authHeaderName    string
+	authHeaderEnv     string
+	httpClient        *http.Client
 	defaultTTLSeconds int64
 	maxEntries        uint32
 
@@ -67,6 +80,25 @@ type publicPreKeyDirectoryFileEntry struct {
 	IdentityKeyFingerprint string                          `json:"identity_key_fingerprint"`
 }
 
+type publicPreKeyDirectoryHTTPPublishRequest struct {
+	DirectoryRef string                         `json:"directory_ref"`
+	IntakeRef    string                         `json:"intake_ref"`
+	Entry        publicPreKeyDirectoryHTTPEntry `json:"entry"`
+}
+
+type publicPreKeyDirectoryHTTPEntry struct {
+	Bundle                 *contracts.PreKeyBundle         `json:"bundle"`
+	PublicMetadata         *contracts.PublicPreKeyMetadata `json:"public_metadata"`
+	BundleSHA256           string                          `json:"bundle_sha256"`
+	IdentityKeyFingerprint string                          `json:"identity_key_fingerprint"`
+}
+
+type publicPreKeyDirectoryHTTPResolveResponse struct {
+	Status         string                          `json:"status"`
+	Entry          *publicPreKeyDirectoryHTTPEntry `json:"entry,omitzero"`
+	PublicMetadata *contracts.PublicPreKeyMetadata `json:"public_metadata,omitzero"`
+}
+
 var (
 	publicPreKeyDirectoriesMu sync.RWMutex
 	publicPreKeyDirectories   = map[string]*publicPreKeyDirectory{}
@@ -86,12 +118,14 @@ func (m *publicPreKeyDirectoryModule) Init() error {
 		return fmt.Errorf("signal public pre-key directory: directory_ref is required")
 	}
 	backend := strings.ToLower(firstNonEmpty(cfg.GetBackend(), publicPreKeyDirectoryBackendMemory))
-	if backend != publicPreKeyDirectoryBackendMemory && backend != publicPreKeyDirectoryBackendFile {
+	if backend != publicPreKeyDirectoryBackendMemory && backend != publicPreKeyDirectoryBackendFile && backend != publicPreKeyDirectoryBackendHTTP {
 		return fmt.Errorf("signal public pre-key directory: unsupported backend %q", backend)
 	}
-	if signalProductionPolicyMode(cfg.GetPolicyMode()) {
+	if signalProductionPolicyMode(cfg.GetPolicyMode()) && backend != publicPreKeyDirectoryBackendHTTP {
 		return fmt.Errorf("signal public pre-key directory: production policy requires a host-managed backend")
 	}
+	var endpointURL *url.URL
+	var httpClient *http.Client
 	if backend == publicPreKeyDirectoryBackendFile {
 		if !cfg.GetAllowFileBackend() {
 			return fmt.Errorf("signal public pre-key directory: file backend requires allow_file_backend")
@@ -100,10 +134,22 @@ func (m *publicPreKeyDirectoryModule) Init() error {
 			return fmt.Errorf("signal public pre-key directory: file backend requires storage_path")
 		}
 	}
+	if backend == publicPreKeyDirectoryBackendHTTP {
+		parsed, client, err := publicPreKeyHTTPConfig(cfg)
+		if err != nil {
+			return fmt.Errorf("signal public pre-key directory: %w", err)
+		}
+		endpointURL = parsed
+		httpClient = client
+	}
 	directory := &publicPreKeyDirectory{
 		ref:               ref,
 		backend:           backend,
 		storagePath:       cfg.GetStoragePath(),
+		endpointURL:       endpointURL,
+		authHeaderName:    strings.TrimSpace(cfg.GetAuthHeaderName()),
+		authHeaderEnv:     strings.TrimSpace(cfg.GetAuthHeaderEnv()),
+		httpClient:        httpClient,
 		defaultTTLSeconds: cfg.GetDefaultTtlSeconds(),
 		maxEntries:        cfg.GetMaxEntries(),
 		entries:           map[string]publicPreKeyDirectoryEntry{},
@@ -178,6 +224,16 @@ func ExecuteSignalPublicPreKeyPublish(
 		identityKeyFingerprint: identityKeyFingerprint(bundle.GetIdentityKey()),
 	}
 
+	if directory.backend == publicPreKeyDirectoryBackendHTTP {
+		if err := directory.publishHTTP(ctx, intakeRef, entry); err != nil {
+			return nil, fmt.Errorf("signal public pre-key publish: publish directory: %w", err)
+		}
+		directory.mu.Lock()
+		directory.entries[intakeRef] = entry
+		directory.mu.Unlock()
+		return publicPreKeyPublishOutput(directory, intakeRef, metadata, bundle, bundleSHA256, entry.identityKeyFingerprint), nil
+	}
+
 	directory.mu.Lock()
 	previous, hadPrevious := directory.entries[intakeRef]
 	if _, ok := directory.entries[intakeRef]; !ok && directory.maxEntries > 0 && uint32(len(directory.entries)) >= directory.maxEntries {
@@ -196,22 +252,11 @@ func ExecuteSignalPublicPreKeyPublish(
 	}
 	directory.mu.Unlock()
 
-	return &sdk.TypedStepResult[*contracts.PublicPreKeyPublishOutput]{
-		Output: &contracts.PublicPreKeyPublishOutput{
-			DirectoryRef:           directory.ref,
-			IntakeRef:              intakeRef,
-			AudienceRef:            metadata.GetAudienceRef(),
-			Status:                 "published",
-			Bundle:                 clonePreKeyBundle(bundle),
-			PublicMetadata:         clonePublicPreKeyMetadata(metadata),
-			BundleSha256:           bundleSHA256,
-			IdentityKeyFingerprint: entry.identityKeyFingerprint,
-		},
-	}, nil
+	return publicPreKeyPublishOutput(directory, intakeRef, metadata, bundle, bundleSHA256, entry.identityKeyFingerprint), nil
 }
 
 func ExecuteSignalPublicPreKeyResolve(
-	_ context.Context,
+	ctx context.Context,
 	req sdk.TypedStepRequest[*contracts.PublicPreKeyResolveConfig, *contracts.PublicPreKeyResolveInput],
 ) (*sdk.TypedStepResult[*contracts.PublicPreKeyResolveOutput], error) {
 	if req.Input == nil {
@@ -229,6 +274,10 @@ func ExecuteSignalPublicPreKeyResolve(
 	requestedAt := req.Input.GetRequestedAtUnix()
 	if requestedAt == 0 {
 		requestedAt = time.Now().Unix()
+	}
+
+	if directory.backend == publicPreKeyDirectoryBackendHTTP {
+		return directory.resolveHTTP(ctx, req.Input, requestedAt)
 	}
 
 	directory.mu.RLock()
@@ -259,6 +308,21 @@ func ExecuteSignalPublicPreKeyResolve(
 			IdentityKeyFingerprint: entry.identityKeyFingerprint,
 		},
 	}, nil
+}
+
+func publicPreKeyPublishOutput(directory *publicPreKeyDirectory, intakeRef string, metadata *contracts.PublicPreKeyMetadata, bundle *contracts.PreKeyBundle, bundleSHA256 string, identityKeyFingerprint string) *sdk.TypedStepResult[*contracts.PublicPreKeyPublishOutput] {
+	return &sdk.TypedStepResult[*contracts.PublicPreKeyPublishOutput]{
+		Output: &contracts.PublicPreKeyPublishOutput{
+			DirectoryRef:           directory.ref,
+			IntakeRef:              intakeRef,
+			AudienceRef:            metadata.GetAudienceRef(),
+			Status:                 "published",
+			Bundle:                 clonePreKeyBundle(bundle),
+			PublicMetadata:         clonePublicPreKeyMetadata(metadata),
+			BundleSha256:           bundleSHA256,
+			IdentityKeyFingerprint: identityKeyFingerprint,
+		},
+	}
 }
 
 func lookupPublicPreKeyDirectory(ref string) (*publicPreKeyDirectory, error) {
@@ -377,6 +441,241 @@ func (d *publicPreKeyDirectory) fileSnapshotLocked() publicPreKeyDirectoryFileSn
 		}
 	}
 	return state
+}
+
+func publicPreKeyHTTPConfig(cfg *contracts.PublicPreKeyDirectoryConfig) (*url.URL, *http.Client, error) {
+	rawEndpoint := strings.TrimSpace(cfg.GetEndpointUrl())
+	if rawEndpoint == "" {
+		return nil, nil, fmt.Errorf("http backend requires endpoint_url")
+	}
+	parsed, err := url.Parse(rawEndpoint)
+	if err != nil {
+		return nil, nil, fmt.Errorf("parse endpoint_url: %w", err)
+	}
+	if parsed.Scheme == "" || parsed.Host == "" {
+		return nil, nil, fmt.Errorf("http backend endpoint_url requires scheme and host")
+	}
+	if parsed.User != nil {
+		return nil, nil, fmt.Errorf("http backend endpoint_url must not contain userinfo")
+	}
+	if parsed.Scheme != "https" && parsed.Scheme != "http" {
+		return nil, nil, fmt.Errorf("http backend endpoint_url scheme %q is unsupported", parsed.Scheme)
+	}
+	if parsed.Scheme == "http" && !cfg.GetAllowInsecureHttp() {
+		return nil, nil, fmt.Errorf("http backend endpoint_url uses http; set allow_insecure_http only for local fixtures")
+	}
+	authHeaderName := strings.TrimSpace(cfg.GetAuthHeaderName())
+	authHeaderEnv := strings.TrimSpace(cfg.GetAuthHeaderEnv())
+	if (authHeaderName == "") != (authHeaderEnv == "") {
+		return nil, nil, fmt.Errorf("http backend auth_header_name and auth_header_env must be set together")
+	}
+	timeout := defaultPublicPreKeyDirectoryHTTPTimeout
+	if cfg.GetRequestTimeoutMs() > 0 {
+		timeout = time.Duration(cfg.GetRequestTimeoutMs()) * time.Millisecond
+	}
+	if timeout > maxPublicPreKeyDirectoryHTTPTimeout {
+		return nil, nil, fmt.Errorf("http backend request_timeout_ms must be <= %d", maxPublicPreKeyDirectoryHTTPTimeout.Milliseconds())
+	}
+	return parsed, &http.Client{Timeout: timeout}, nil
+}
+
+func (d *publicPreKeyDirectory) publishHTTP(ctx context.Context, intakeRef string, entry publicPreKeyDirectoryEntry) error {
+	payload := publicPreKeyDirectoryHTTPPublishRequest{
+		DirectoryRef: d.ref,
+		IntakeRef:    intakeRef,
+		Entry:        publicPreKeyHTTPEntry(entry),
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("encode HTTP publish request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.httpEntriesURL(), bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("create HTTP publish request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if err := d.authorizeHTTPRequest(req); err != nil {
+		return err
+	}
+	resp, err := d.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("HTTP publish request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("HTTP publish returned status %d", resp.StatusCode)
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+	return nil
+}
+
+func (d *publicPreKeyDirectory) resolveHTTP(ctx context.Context, input *contracts.PublicPreKeyResolveInput, requestedAt int64) (*sdk.TypedStepResult[*contracts.PublicPreKeyResolveOutput], error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.httpResolveURL(input.GetIntakeRef(), input.GetAudienceRef(), requestedAt), nil)
+	if err != nil {
+		return nil, fmt.Errorf("signal public pre-key resolve: create HTTP resolve request: %w", err)
+	}
+	if err := d.authorizeHTTPRequest(req); err != nil {
+		return nil, fmt.Errorf("signal public pre-key resolve: %w", err)
+	}
+	resp, err := d.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("signal public pre-key resolve: HTTP resolve request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+		return nil, fmt.Errorf("signal public pre-key resolve: HTTP resolve returned status %d", resp.StatusCode)
+	}
+	var decoded publicPreKeyDirectoryHTTPResolveResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&decoded); err != nil {
+		return nil, fmt.Errorf("signal public pre-key resolve: decode HTTP response: %w", err)
+	}
+	status := strings.ToLower(strings.TrimSpace(decoded.Status))
+	switch status {
+	case "resolved":
+		if decoded.Entry == nil {
+			return nil, fmt.Errorf("signal public pre-key resolve: HTTP resolved response missing entry")
+		}
+		entry, err := d.validateHTTPResolvedEntry(input, requestedAt, decoded.Entry)
+		if err != nil {
+			return nil, fmt.Errorf("signal public pre-key resolve: %w", err)
+		}
+		metadata := clonePublicPreKeyMetadata(entry.metadata)
+		metadata.Status = "resolved"
+		return &sdk.TypedStepResult[*contracts.PublicPreKeyResolveOutput]{
+			Output: &contracts.PublicPreKeyResolveOutput{
+				DirectoryRef:           d.ref,
+				IntakeRef:              input.GetIntakeRef(),
+				AudienceRef:            metadata.GetAudienceRef(),
+				Status:                 "resolved",
+				Bundle:                 clonePreKeyBundle(entry.bundle),
+				PublicMetadata:         metadata,
+				BundleSha256:           entry.bundleSHA256,
+				IdentityKeyFingerprint: entry.identityKeyFingerprint,
+			},
+		}, nil
+	case "not_found", "expired", "audience_mismatch":
+		if decoded.Entry != nil {
+			return nil, fmt.Errorf("signal public pre-key resolve: HTTP denial %q included entry", status)
+		}
+		metadata, err := d.validateHTTPDeniedMetadata(input.GetIntakeRef(), decoded.PublicMetadata)
+		if err != nil {
+			return nil, fmt.Errorf("signal public pre-key resolve: %w", err)
+		}
+		return publicPreKeyResolveDenied(d.ref, input.GetIntakeRef(), input.GetAudienceRef(), status, metadata), nil
+	default:
+		return nil, fmt.Errorf("signal public pre-key resolve: HTTP response status %q is unsupported", decoded.Status)
+	}
+}
+
+func (d *publicPreKeyDirectory) authorizeHTTPRequest(req *http.Request) error {
+	if d.authHeaderName == "" {
+		return nil
+	}
+	value, ok := os.LookupEnv(d.authHeaderEnv)
+	if !ok || value == "" {
+		return fmt.Errorf("http backend auth_header_env %q is not set", d.authHeaderEnv)
+	}
+	req.Header.Set(d.authHeaderName, value)
+	return nil
+}
+
+func (d *publicPreKeyDirectory) validateHTTPResolvedEntry(input *contracts.PublicPreKeyResolveInput, requestedAt int64, httpEntry *publicPreKeyDirectoryHTTPEntry) (publicPreKeyDirectoryEntry, error) {
+	entry, err := d.validateHTTPEntry(input.GetIntakeRef(), httpEntry)
+	if err != nil {
+		return publicPreKeyDirectoryEntry{}, err
+	}
+	metadata := entry.metadata
+	if metadata.GetExpiresAtUnix() > 0 && requestedAt > metadata.GetExpiresAtUnix() {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("HTTP resolved response included expired entry")
+	}
+	if input.GetAudienceRef() != "" && metadata.GetAudienceRef() != "" && input.GetAudienceRef() != metadata.GetAudienceRef() {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("HTTP resolved response audience_ref mismatch")
+	}
+	return entry, nil
+}
+
+func (d *publicPreKeyDirectory) validateHTTPEntry(intakeRef string, httpEntry *publicPreKeyDirectoryHTTPEntry) (publicPreKeyDirectoryEntry, error) {
+	if httpEntry == nil {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("HTTP entry is required")
+	}
+	if httpEntry.Bundle == nil {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("HTTP entry bundle is required")
+	}
+	if httpEntry.PublicMetadata == nil {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("HTTP entry public_metadata is required")
+	}
+	metadata := clonePublicPreKeyMetadata(httpEntry.PublicMetadata)
+	if metadata.GetDirectoryRef() != d.ref {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("HTTP entry directory_ref mismatch")
+	}
+	if metadata.GetIntakeRef() != intakeRef {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("HTTP entry intake_ref mismatch")
+	}
+	bundleSHA256, err := hashPreKeyBundle(httpEntry.Bundle)
+	if err != nil {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("hash HTTP entry bundle: %w", err)
+	}
+	if httpEntry.BundleSHA256 == "" || httpEntry.BundleSHA256 != bundleSHA256 {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("HTTP entry bundle_sha256 mismatch")
+	}
+	fingerprint := identityKeyFingerprint(httpEntry.Bundle.GetIdentityKey())
+	if httpEntry.IdentityKeyFingerprint == "" || httpEntry.IdentityKeyFingerprint != fingerprint {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("HTTP entry identity_key_fingerprint mismatch")
+	}
+	return publicPreKeyDirectoryEntry{
+		bundle:                 clonePreKeyBundle(httpEntry.Bundle),
+		metadata:               metadata,
+		bundleSHA256:           httpEntry.BundleSHA256,
+		identityKeyFingerprint: httpEntry.IdentityKeyFingerprint,
+	}, nil
+}
+
+func (d *publicPreKeyDirectory) validateHTTPDeniedMetadata(intakeRef string, metadata *contracts.PublicPreKeyMetadata) (*contracts.PublicPreKeyMetadata, error) {
+	if metadata == nil {
+		return nil, nil
+	}
+	metadata = clonePublicPreKeyMetadata(metadata)
+	if metadata.GetDirectoryRef() != "" && metadata.GetDirectoryRef() != d.ref {
+		return nil, fmt.Errorf("HTTP denial metadata directory_ref mismatch")
+	}
+	if metadata.GetIntakeRef() != "" && metadata.GetIntakeRef() != intakeRef {
+		return nil, fmt.Errorf("HTTP denial metadata intake_ref mismatch")
+	}
+	return metadata, nil
+}
+
+func (d *publicPreKeyDirectory) httpEntriesURL() string {
+	endpoint := *d.endpointURL
+	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/entries"
+	endpoint.RawQuery = ""
+	endpoint.Fragment = ""
+	return endpoint.String()
+}
+
+func (d *publicPreKeyDirectory) httpResolveURL(intakeRef, audienceRef string, requestedAt int64) string {
+	endpoint := *d.endpointURL
+	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/entries/" + url.PathEscape(intakeRef)
+	query := endpoint.Query()
+	if audienceRef != "" {
+		query.Set("audience_ref", audienceRef)
+	}
+	if requestedAt > 0 {
+		query.Set("requested_at_unix", strconv.FormatInt(requestedAt, 10))
+	}
+	endpoint.RawQuery = query.Encode()
+	endpoint.Fragment = ""
+	return endpoint.String()
+}
+
+func publicPreKeyHTTPEntry(entry publicPreKeyDirectoryEntry) publicPreKeyDirectoryHTTPEntry {
+	return publicPreKeyDirectoryHTTPEntry{
+		Bundle:                 clonePreKeyBundle(entry.bundle),
+		PublicMetadata:         clonePublicPreKeyMetadata(entry.metadata),
+		BundleSHA256:           entry.bundleSHA256,
+		IdentityKeyFingerprint: entry.identityKeyFingerprint,
+	}
 }
 
 func publicPreKeyDirectoryChecksum(schemaVersion int, backend string, state publicPreKeyDirectoryFileSnapshotV1) (string, error) {

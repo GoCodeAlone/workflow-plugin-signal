@@ -78,6 +78,11 @@ message PublicPreKeyDirectoryConfig {
   uint32 max_entries = 5;
   string storage_path = 6;
   bool allow_file_backend = 7;
+  string endpoint_url = 8;
+  string auth_header_name = 9;
+  string auth_header_env = 10;
+  uint32 request_timeout_ms = 11;
+  bool allow_insecure_http = 12;
 }
 
 message PublicPreKeyMetadata {

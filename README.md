@@ -87,7 +87,7 @@ conformance testing. Production deployments should bind identities to
 `signal.key_custody` and host-managed persistence before relying on restart
 survival.
 
-`signal.public_prekey_directory` provides a local public-intake directory for
+`signal.public_prekey_directory` provides a public-intake directory for
 Workflow apps such as website contact forms, support intake, private reports,
 and encrypted upload flows. A host app publishes an intake bundle with
 `step.signal_public_prekey_publish`; unauthenticated callers resolve it with
@@ -97,9 +97,24 @@ bundle hash, public identity-key fingerprint, expiry, audience, and redacted
 metadata only. The default backend is `memory`. The explicit `file` backend
 requires `allow_file_backend: true` and `storage_path`, writes a
 schema-versioned checksum snapshot through a temp-file plus rename sequence,
-and reloads published entries after restart. `policy_mode: production` rejects
-both local backends until a durable host-managed backend is designed. This
-module does not contact the official Signal service, implement one-time pre-key
+and reloads published entries after restart. The `http` backend delegates
+storage to a host-managed service and is the only backend accepted under
+`policy_mode: production`. It requires `endpoint_url`, rejects URL userinfo,
+rejects plain `http://` unless `allow_insecure_http: true` is set for local
+fixtures, and optionally sends an auth header by reading
+`auth_header_env` at call time and writing it to `auth_header_name`.
+`request_timeout_ms` defaults to 5000 and is capped at 60000.
+
+The HTTP backend calls `POST <endpoint_url>/entries` with `directory_ref`,
+`intake_ref`, and an `entry` object containing `bundle`, `public_metadata`,
+`bundle_sha256`, and `identity_key_fingerprint`. Resolves call
+`GET <endpoint_url>/entries/<path-escaped intake_ref>` with optional
+`audience_ref` and `requested_at_unix` query parameters. Resolve responses use
+`status: resolved` with an `entry`, or `not_found`, `expired`, or
+`audience_mismatch` without an entry. The plugin recomputes bundle hashes and
+fingerprints, validates refs and audience/expiry, rejects denied responses that
+carry a bundle, and reports non-2xx failures by status code only. This module
+does not contact the official Signal service, implement one-time pre-key
 depletion, package a browser SDK, provide sealed sender, or solve intake abuse
 controls.
 

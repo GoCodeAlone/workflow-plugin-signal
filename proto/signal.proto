@@ -70,6 +70,81 @@ message SessionPrepareOutput {
   PreKeyBundle bundle = 1;
 }
 
+message PublicPreKeyDirectoryConfig {
+  string directory_ref = 1;
+  string backend = 2;
+  string policy_mode = 3;
+  int64 default_ttl_seconds = 4;
+  uint32 max_entries = 5;
+  string storage_path = 6;
+  bool allow_file_backend = 7;
+  string endpoint_url = 8;
+  string auth_header_name = 9;
+  string auth_header_env = 10;
+  uint32 request_timeout_ms = 11;
+  bool allow_insecure_http = 12;
+}
+
+message PublicPreKeyMetadata {
+  string directory_ref = 1;
+  string intake_ref = 2;
+  string audience_ref = 3;
+  string identity_ref = 4;
+  string allowed_purpose = 5;
+  repeated string metadata_refs = 6;
+  int64 created_at_unix = 7;
+  int64 expires_at_unix = 8;
+  string status = 9;
+}
+
+message PublicPreKeyPublishConfig {
+  string directory_ref = 1;
+}
+
+message PublicPreKeyPublishInput {
+  string directory_ref = 1;
+  string intake_ref = 2;
+  string identity_ref = 3;
+  string audience_ref = 4;
+  int64 expires_at_unix = 5;
+  string allowed_purpose = 6;
+  repeated string metadata_refs = 7;
+  int64 requested_at_unix = 8;
+}
+
+message PublicPreKeyPublishOutput {
+  string directory_ref = 1;
+  string intake_ref = 2;
+  string audience_ref = 3;
+  string status = 4;
+  PreKeyBundle bundle = 5;
+  PublicPreKeyMetadata public_metadata = 6;
+  string bundle_sha256 = 7;
+  string identity_key_fingerprint = 8;
+}
+
+message PublicPreKeyResolveConfig {
+  string directory_ref = 1;
+}
+
+message PublicPreKeyResolveInput {
+  string directory_ref = 1;
+  string intake_ref = 2;
+  string audience_ref = 3;
+  int64 requested_at_unix = 4;
+}
+
+message PublicPreKeyResolveOutput {
+  string directory_ref = 1;
+  string intake_ref = 2;
+  string audience_ref = 3;
+  string status = 4;
+  PreKeyBundle bundle = 5;
+  PublicPreKeyMetadata public_metadata = 6;
+  string bundle_sha256 = 7;
+  string identity_key_fingerprint = 8;
+}
+
 message SignalEncryptConfig {
   string identity_ref = 1;
 }
