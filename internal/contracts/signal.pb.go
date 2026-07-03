@@ -678,6 +678,11 @@ type PublicPreKeyDirectoryConfig struct {
 	MaxEntries        uint32                 `protobuf:"varint,5,opt,name=max_entries,json=maxEntries,proto3" json:"max_entries,omitempty"`
 	StoragePath       string                 `protobuf:"bytes,6,opt,name=storage_path,json=storagePath,proto3" json:"storage_path,omitempty"`
 	AllowFileBackend  bool                   `protobuf:"varint,7,opt,name=allow_file_backend,json=allowFileBackend,proto3" json:"allow_file_backend,omitempty"`
+	EndpointUrl       string                 `protobuf:"bytes,8,opt,name=endpoint_url,json=endpointUrl,proto3" json:"endpoint_url,omitempty"`
+	AuthHeaderName    string                 `protobuf:"bytes,9,opt,name=auth_header_name,json=authHeaderName,proto3" json:"auth_header_name,omitempty"`
+	AuthHeaderEnv     string                 `protobuf:"bytes,10,opt,name=auth_header_env,json=authHeaderEnv,proto3" json:"auth_header_env,omitempty"`
+	RequestTimeoutMs  uint32                 `protobuf:"varint,11,opt,name=request_timeout_ms,json=requestTimeoutMs,proto3" json:"request_timeout_ms,omitempty"`
+	AllowInsecureHttp bool                   `protobuf:"varint,12,opt,name=allow_insecure_http,json=allowInsecureHttp,proto3" json:"allow_insecure_http,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -757,6 +762,41 @@ func (x *PublicPreKeyDirectoryConfig) GetStoragePath() string {
 func (x *PublicPreKeyDirectoryConfig) GetAllowFileBackend() bool {
 	if x != nil {
 		return x.AllowFileBackend
+	}
+	return false
+}
+
+func (x *PublicPreKeyDirectoryConfig) GetEndpointUrl() string {
+	if x != nil {
+		return x.EndpointUrl
+	}
+	return ""
+}
+
+func (x *PublicPreKeyDirectoryConfig) GetAuthHeaderName() string {
+	if x != nil {
+		return x.AuthHeaderName
+	}
+	return ""
+}
+
+func (x *PublicPreKeyDirectoryConfig) GetAuthHeaderEnv() string {
+	if x != nil {
+		return x.AuthHeaderEnv
+	}
+	return ""
+}
+
+func (x *PublicPreKeyDirectoryConfig) GetRequestTimeoutMs() uint32 {
+	if x != nil {
+		return x.RequestTimeoutMs
+	}
+	return 0
+}
+
+func (x *PublicPreKeyDirectoryConfig) GetAllowInsecureHttp() bool {
+	if x != nil {
+		return x.AllowInsecureHttp
 	}
 	return false
 }
@@ -10499,7 +10539,7 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x17kyber_pre_key_signature\x18\f \x01(\tR\x14kyberPreKeySignature\x12!\n" +
 	"\fidentity_key\x18\r \x01(\tR\videntityKey\"X\n" +
 	"\x14SessionPrepareOutput\x12@\n" +
-	"\x06bundle\x18\x01 \x01(\v2(.workflow.plugins.signal.v1.PreKeyBundleR\x06bundle\"\x9f\x02\n" +
+	"\x06bundle\x18\x01 \x01(\v2(.workflow.plugins.signal.v1.PreKeyBundleR\x06bundle\"\xf2\x03\n" +
 	"\x1bPublicPreKeyDirectoryConfig\x12#\n" +
 	"\rdirectory_ref\x18\x01 \x01(\tR\fdirectoryRef\x12\x18\n" +
 	"\abackend\x18\x02 \x01(\tR\abackend\x12\x1f\n" +
@@ -10509,7 +10549,13 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\vmax_entries\x18\x05 \x01(\rR\n" +
 	"maxEntries\x12!\n" +
 	"\fstorage_path\x18\x06 \x01(\tR\vstoragePath\x12,\n" +
-	"\x12allow_file_backend\x18\a \x01(\bR\x10allowFileBackend\"\xd6\x02\n" +
+	"\x12allow_file_backend\x18\a \x01(\bR\x10allowFileBackend\x12!\n" +
+	"\fendpoint_url\x18\b \x01(\tR\vendpointUrl\x12(\n" +
+	"\x10auth_header_name\x18\t \x01(\tR\x0eauthHeaderName\x12&\n" +
+	"\x0fauth_header_env\x18\n" +
+	" \x01(\tR\rauthHeaderEnv\x12,\n" +
+	"\x12request_timeout_ms\x18\v \x01(\rR\x10requestTimeoutMs\x12.\n" +
+	"\x13allow_insecure_http\x18\f \x01(\bR\x11allowInsecureHttp\"\xd6\x02\n" +
 	"\x14PublicPreKeyMetadata\x12#\n" +
 	"\rdirectory_ref\x18\x01 \x01(\tR\fdirectoryRef\x12\x1d\n" +
 	"\n" +

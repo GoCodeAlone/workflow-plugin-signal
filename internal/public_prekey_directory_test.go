@@ -2,11 +2,14 @@ package internal
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/GoCodeAlone/workflow/plugin/external/sdk"
@@ -49,7 +52,7 @@ func TestPublicPreKeyPublishResolveRoundTrip(t *testing.T) {
 		t.Fatalf("expires_at_unix = %d, want default ttl applied", published.Output.GetPublicMetadata().GetExpiresAtUnix())
 	}
 
-	resolved, err := ExecuteSignalPublicPreKeyResolve(context.Background(), sdk.TypedStepRequest[*contracts.PublicPreKeyResolveConfig, *contracts.PublicPreKeyResolveInput]{
+	resolved, err := ExecuteSignalPublicPreKeyResolve(t.Context(), sdk.TypedStepRequest[*contracts.PublicPreKeyResolveConfig, *contracts.PublicPreKeyResolveInput]{
 		Config: &contracts.PublicPreKeyResolveConfig{DirectoryRef: "directory://intake"},
 		Input: &contracts.PublicPreKeyResolveInput{
 			IntakeRef:       "intake://support",
@@ -78,7 +81,7 @@ func TestPublicPreKeyPublishRequiresRegisteredDirectory(t *testing.T) {
 	resetPublicPreKeyFixtures(t)
 	registerPublicPreKeyIdentity(t)
 
-	_, err := ExecuteSignalPublicPreKeyPublish(context.Background(), sdk.TypedStepRequest[*contracts.PublicPreKeyPublishConfig, *contracts.PublicPreKeyPublishInput]{
+	_, err := ExecuteSignalPublicPreKeyPublish(t.Context(), sdk.TypedStepRequest[*contracts.PublicPreKeyPublishConfig, *contracts.PublicPreKeyPublishInput]{
 		Config: &contracts.PublicPreKeyPublishConfig{DirectoryRef: "directory://missing"},
 		Input: &contracts.PublicPreKeyPublishInput{
 			IntakeRef:   "intake://support",
@@ -161,7 +164,7 @@ func TestPublicPreKeyDirectoryMaxEntriesAllowsUpdatesOnly(t *testing.T) {
 		IntakeRef:    "intake://one",
 		IdentityRef:  "host",
 	})
-	if _, err := ExecuteSignalPublicPreKeyPublish(context.Background(), sdk.TypedStepRequest[*contracts.PublicPreKeyPublishConfig, *contracts.PublicPreKeyPublishInput]{
+	if _, err := ExecuteSignalPublicPreKeyPublish(t.Context(), sdk.TypedStepRequest[*contracts.PublicPreKeyPublishConfig, *contracts.PublicPreKeyPublishInput]{
 		Config: &contracts.PublicPreKeyPublishConfig{DirectoryRef: "directory://limited"},
 		Input: &contracts.PublicPreKeyPublishInput{
 			IntakeRef:   "intake://two",
@@ -403,6 +406,248 @@ func TestPublicPreKeyDirectoryFileBackendIgnoresPartialTempSnapshot(t *testing.T
 	}
 }
 
+func TestPublicPreKeyDirectoryHTTPBackendPublishResolve(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	registerPublicPreKeyIdentity(t)
+	t.Setenv("SIGNAL_HTTP_DIRECTORY_TOKEN", "directory-secret")
+	fake := newTestHTTPPublicPreKeyDirectory(t, "directory-secret")
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:      "directory://http",
+		Backend:           "http",
+		EndpointUrl:       fake.server.URL,
+		AllowInsecureHttp: true,
+		AuthHeaderName:    "X-Directory-Token",
+		AuthHeaderEnv:     "SIGNAL_HTTP_DIRECTORY_TOKEN",
+		DefaultTtlSeconds: 60,
+		RequestTimeoutMs:  5000,
+	})
+
+	published := publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+		DirectoryRef:    "directory://http",
+		IntakeRef:       "intake://support/http",
+		IdentityRef:     "host",
+		AudienceRef:     "audience://public",
+		AllowedPurpose:  "support",
+		MetadataRefs:    []string{"public://case-form", "custody://private"},
+		RequestedAtUnix: 100,
+	})
+	fake.assertPublishBodyDoesNotContain(t, "custody://", "credential://", "plaintext", "directory-secret")
+
+	resetPublicPreKeyDirectoriesForTest()
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:      "directory://http",
+		Backend:           "http",
+		EndpointUrl:       fake.server.URL,
+		AllowInsecureHttp: true,
+		AuthHeaderName:    "X-Directory-Token",
+		AuthHeaderEnv:     "SIGNAL_HTTP_DIRECTORY_TOKEN",
+	})
+	resolved := resolvePublicPreKey(t, &contracts.PublicPreKeyResolveInput{
+		DirectoryRef:    "directory://http",
+		IntakeRef:       "intake://support/http",
+		AudienceRef:     "audience://public",
+		RequestedAtUnix: 120,
+	})
+	if resolved.Output.GetStatus() != "resolved" {
+		t.Fatalf("resolve status = %q", resolved.Output.GetStatus())
+	}
+	if resolved.Output.GetBundleSha256() != published.Output.GetBundleSha256() {
+		t.Fatalf("resolved bundle hash = %q, want %q", resolved.Output.GetBundleSha256(), published.Output.GetBundleSha256())
+	}
+	if resolved.Output.GetIdentityKeyFingerprint() != published.Output.GetIdentityKeyFingerprint() {
+		t.Fatalf("resolved identity fingerprint = %q, want %q", resolved.Output.GetIdentityKeyFingerprint(), published.Output.GetIdentityKeyFingerprint())
+	}
+	if got := fake.lastResolveQuery().Get("audience_ref"); got != "audience://public" {
+		t.Fatalf("resolve audience_ref query = %q", got)
+	}
+}
+
+func TestPublicPreKeyDirectoryHTTPBackendRejectsUnsafeConfig(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	t.Setenv("SIGNAL_HTTP_DIRECTORY_TOKEN", "directory-secret")
+	fake := newTestHTTPPublicPreKeyDirectory(t, "directory-secret")
+	unsafeURL := strings.Replace(fake.server.URL, "http://", "http://user:pass@", 1)
+
+	for _, tc := range []struct {
+		name string
+		cfg  *contracts.PublicPreKeyDirectoryConfig
+	}{
+		{
+			name: "missing endpoint",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:      "directory://http",
+				Backend:           "http",
+				AllowInsecureHttp: true,
+			},
+		},
+		{
+			name: "http requires explicit insecure opt in",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef: "directory://http",
+				Backend:      "http",
+				EndpointUrl:  fake.server.URL,
+			},
+		},
+		{
+			name: "userinfo rejected",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:      "directory://http",
+				Backend:           "http",
+				EndpointUrl:       unsafeURL,
+				AllowInsecureHttp: true,
+			},
+		},
+		{
+			name: "partial auth header rejected",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:      "directory://http",
+				Backend:           "http",
+				EndpointUrl:       fake.server.URL,
+				AllowInsecureHttp: true,
+				AuthHeaderName:    "X-Directory-Token",
+			},
+		},
+		{
+			name: "timeout capped",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:      "directory://http",
+				Backend:           "http",
+				EndpointUrl:       fake.server.URL,
+				AllowInsecureHttp: true,
+				RequestTimeoutMs:  60001,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := newPublicPreKeyDirectoryModule("public-http-invalid", tc.cfg).Init(); err == nil {
+				t.Fatal("unsafe HTTP public directory config succeeded")
+			}
+		})
+	}
+
+	if err := newPublicPreKeyDirectoryModule("public-http-production", &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:      "directory://http-production",
+		Backend:           "http",
+		EndpointUrl:       fake.server.URL,
+		AllowInsecureHttp: true,
+		AuthHeaderName:    "X-Directory-Token",
+		AuthHeaderEnv:     "SIGNAL_HTTP_DIRECTORY_TOKEN",
+		PolicyMode:        "production",
+	}).Init(); err != nil {
+		t.Fatalf("production HTTP public directory config rejected: %v", err)
+	}
+}
+
+func TestPublicPreKeyDirectoryHTTPBackendRejectsTamperedResponses(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	registerPublicPreKeyIdentity(t)
+	fake := newTestHTTPPublicPreKeyDirectory(t, "")
+	fake.mutateResolve = func(response *testPublicPreKeyDirectoryHTTPResolveResponse) {
+		if response.Entry != nil {
+			response.Entry.BundleSHA256 = "tampered"
+		}
+	}
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:      "directory://http",
+		Backend:           "http",
+		EndpointUrl:       fake.server.URL,
+		AllowInsecureHttp: true,
+	})
+	publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+		DirectoryRef: "directory://http",
+		IntakeRef:    "intake://tamper",
+		IdentityRef:  "host",
+	})
+
+	_, err := ExecuteSignalPublicPreKeyResolve(t.Context(), sdk.TypedStepRequest[*contracts.PublicPreKeyResolveConfig, *contracts.PublicPreKeyResolveInput]{
+		Config: &contracts.PublicPreKeyResolveConfig{DirectoryRef: "directory://http"},
+		Input: &contracts.PublicPreKeyResolveInput{
+			IntakeRef: "intake://tamper",
+		},
+	})
+	if err == nil {
+		t.Fatal("tampered HTTP public directory response succeeded")
+	}
+}
+
+func TestPublicPreKeyDirectoryHTTPBackendDenialsReturnNoBundle(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	registerPublicPreKeyIdentity(t)
+	fake := newTestHTTPPublicPreKeyDirectory(t, "")
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:      "directory://http",
+		Backend:           "http",
+		EndpointUrl:       fake.server.URL,
+		AllowInsecureHttp: true,
+	})
+
+	missing := resolvePublicPreKey(t, &contracts.PublicPreKeyResolveInput{
+		DirectoryRef: "directory://http",
+		IntakeRef:    "intake://missing",
+	})
+	if missing.Output.GetStatus() != "not_found" || missing.Output.GetBundle() != nil {
+		t.Fatalf("missing resolve = status %q bundle %v", missing.Output.GetStatus(), missing.Output.GetBundle())
+	}
+
+	publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+		DirectoryRef: "directory://http",
+		IntakeRef:    "intake://audience",
+		IdentityRef:  "host",
+		AudienceRef:  "audience://one",
+	})
+	mismatch := resolvePublicPreKey(t, &contracts.PublicPreKeyResolveInput{
+		DirectoryRef: "directory://http",
+		IntakeRef:    "intake://audience",
+		AudienceRef:  "audience://two",
+	})
+	if mismatch.Output.GetStatus() != "audience_mismatch" || mismatch.Output.GetBundle() != nil {
+		t.Fatalf("mismatch resolve = status %q bundle %v", mismatch.Output.GetStatus(), mismatch.Output.GetBundle())
+	}
+
+	fake.includeBundleOnDenial = true
+	_, err := ExecuteSignalPublicPreKeyResolve(t.Context(), sdk.TypedStepRequest[*contracts.PublicPreKeyResolveConfig, *contracts.PublicPreKeyResolveInput]{
+		Config: &contracts.PublicPreKeyResolveConfig{DirectoryRef: "directory://http"},
+		Input: &contracts.PublicPreKeyResolveInput{
+			IntakeRef:   "intake://audience",
+			AudienceRef: "audience://two",
+		},
+	})
+	if err == nil {
+		t.Fatal("HTTP denial with bundle succeeded")
+	}
+}
+
+func TestPublicPreKeyDirectoryHTTPBackendUsesEnvAuthHeaderWithoutLeakingValue(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	registerPublicPreKeyIdentity(t)
+	t.Setenv("SIGNAL_HTTP_DIRECTORY_TOKEN", "super-secret-directory-token")
+	fake := newTestHTTPPublicPreKeyDirectory(t, "super-secret-directory-token")
+	fake.failPublishesWith = http.StatusInternalServerError
+	fake.failPublishBody = "upstream body leaked super-secret-directory-token"
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:      "directory://http",
+		Backend:           "http",
+		EndpointUrl:       fake.server.URL,
+		AllowInsecureHttp: true,
+		AuthHeaderName:    "X-Directory-Token",
+		AuthHeaderEnv:     "SIGNAL_HTTP_DIRECTORY_TOKEN",
+	})
+
+	_, err := ExecuteSignalPublicPreKeyPublish(t.Context(), sdk.TypedStepRequest[*contracts.PublicPreKeyPublishConfig, *contracts.PublicPreKeyPublishInput]{
+		Config: &contracts.PublicPreKeyPublishConfig{DirectoryRef: "directory://http"},
+		Input: &contracts.PublicPreKeyPublishInput{
+			IntakeRef:   "intake://support",
+			IdentityRef: "host",
+		},
+	})
+	if err == nil {
+		t.Fatal("HTTP publish with upstream failure succeeded")
+	}
+	if strings.Contains(err.Error(), "super-secret-directory-token") || strings.Contains(err.Error(), fake.failPublishBody) {
+		t.Fatalf("HTTP publish error leaked secret/body: %v", err)
+	}
+}
+
 func TestPublicPreKeyOutputRedactsPrivateRefs(t *testing.T) {
 	resetPublicPreKeyFixtures(t)
 	registerPublicPreKeyIdentity(t)
@@ -450,7 +695,7 @@ func initPublicPreKeyDirectory(t *testing.T, cfg *contracts.PublicPreKeyDirector
 
 func publishPublicPreKey(t *testing.T, input *contracts.PublicPreKeyPublishInput) *sdk.TypedStepResult[*contracts.PublicPreKeyPublishOutput] {
 	t.Helper()
-	published, err := ExecuteSignalPublicPreKeyPublish(context.Background(), sdk.TypedStepRequest[*contracts.PublicPreKeyPublishConfig, *contracts.PublicPreKeyPublishInput]{
+	published, err := ExecuteSignalPublicPreKeyPublish(t.Context(), sdk.TypedStepRequest[*contracts.PublicPreKeyPublishConfig, *contracts.PublicPreKeyPublishInput]{
 		Config: &contracts.PublicPreKeyPublishConfig{DirectoryRef: input.GetDirectoryRef()},
 		Input:  input,
 	})
@@ -462,7 +707,7 @@ func publishPublicPreKey(t *testing.T, input *contracts.PublicPreKeyPublishInput
 
 func resolvePublicPreKey(t *testing.T, input *contracts.PublicPreKeyResolveInput) *sdk.TypedStepResult[*contracts.PublicPreKeyResolveOutput] {
 	t.Helper()
-	resolved, err := ExecuteSignalPublicPreKeyResolve(context.Background(), sdk.TypedStepRequest[*contracts.PublicPreKeyResolveConfig, *contracts.PublicPreKeyResolveInput]{
+	resolved, err := ExecuteSignalPublicPreKeyResolve(t.Context(), sdk.TypedStepRequest[*contracts.PublicPreKeyResolveConfig, *contracts.PublicPreKeyResolveInput]{
 		Config: &contracts.PublicPreKeyResolveConfig{DirectoryRef: input.GetDirectoryRef()},
 		Input:  input,
 	})
@@ -470,4 +715,154 @@ func resolvePublicPreKey(t *testing.T, input *contracts.PublicPreKeyResolveInput
 		t.Fatalf("resolve public pre-key: %v", err)
 	}
 	return resolved
+}
+
+type testHTTPPublicPreKeyDirectory struct {
+	t                     *testing.T
+	server                *httptest.Server
+	token                 string
+	mu                    sync.Mutex
+	entries               map[string]testPublicPreKeyDirectoryHTTPEntry
+	publishBodies         [][]byte
+	resolveQueries        []url.Values
+	mutateResolve         func(*testPublicPreKeyDirectoryHTTPResolveResponse)
+	includeBundleOnDenial bool
+	failPublishesWith     int
+	failPublishBody       string
+}
+
+type testPublicPreKeyDirectoryHTTPPublishRequest struct {
+	DirectoryRef string                             `json:"directory_ref"`
+	IntakeRef    string                             `json:"intake_ref"`
+	Entry        testPublicPreKeyDirectoryHTTPEntry `json:"entry"`
+}
+
+type testPublicPreKeyDirectoryHTTPEntry struct {
+	Bundle                 *contracts.PreKeyBundle         `json:"bundle"`
+	PublicMetadata         *contracts.PublicPreKeyMetadata `json:"public_metadata"`
+	BundleSHA256           string                          `json:"bundle_sha256"`
+	IdentityKeyFingerprint string                          `json:"identity_key_fingerprint"`
+}
+
+type testPublicPreKeyDirectoryHTTPResolveResponse struct {
+	Status         string                              `json:"status"`
+	Entry          *testPublicPreKeyDirectoryHTTPEntry `json:"entry,omitzero"`
+	PublicMetadata *contracts.PublicPreKeyMetadata     `json:"public_metadata,omitzero"`
+}
+
+func newTestHTTPPublicPreKeyDirectory(t *testing.T, token string) *testHTTPPublicPreKeyDirectory {
+	t.Helper()
+	fake := &testHTTPPublicPreKeyDirectory{
+		t:       t,
+		token:   token,
+		entries: map[string]testPublicPreKeyDirectoryHTTPEntry{},
+	}
+	fake.server = httptest.NewServer(http.HandlerFunc(fake.serveHTTP))
+	t.Cleanup(fake.server.Close)
+	return fake
+}
+
+func (f *testHTTPPublicPreKeyDirectory) serveHTTP(w http.ResponseWriter, r *http.Request) {
+	if f.token != "" && r.Header.Get("X-Directory-Token") != f.token {
+		http.Error(w, "bad token", http.StatusUnauthorized)
+		return
+	}
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/entries":
+		f.servePublish(w, r)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/entries/"):
+		f.serveResolve(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (f *testHTTPPublicPreKeyDirectory) servePublish(w http.ResponseWriter, r *http.Request) {
+	if f.failPublishesWith != 0 {
+		http.Error(w, f.failPublishBody, f.failPublishesWith)
+		return
+	}
+	raw := readAllForTest(f.t, r)
+	var req testPublicPreKeyDirectoryHTTPPublishRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	f.mu.Lock()
+	f.publishBodies = append(f.publishBodies, bytes.Clone(raw))
+	f.entries[req.IntakeRef] = req.Entry
+	f.mu.Unlock()
+	w.WriteHeader(http.StatusAccepted)
+	_, _ = w.Write([]byte(`{"status":"accepted"}`))
+}
+
+func (f *testHTTPPublicPreKeyDirectory) serveResolve(w http.ResponseWriter, r *http.Request) {
+	intakeRef, err := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/entries/"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	f.mu.Lock()
+	f.resolveQueries = append(f.resolveQueries, r.URL.Query())
+	entry, ok := f.entries[intakeRef]
+	f.mu.Unlock()
+	response := testPublicPreKeyDirectoryHTTPResolveResponse{Status: "not_found"}
+	if ok {
+		metadata := clonePublicPreKeyMetadata(entry.PublicMetadata)
+		if got := r.URL.Query().Get("audience_ref"); got != "" && metadata.GetAudienceRef() != "" && got != metadata.GetAudienceRef() {
+			metadata.Status = "audience_mismatch"
+			response = testPublicPreKeyDirectoryHTTPResolveResponse{Status: "audience_mismatch", PublicMetadata: metadata}
+			if f.includeBundleOnDenial {
+				response.Entry = &entry
+			}
+		} else {
+			metadata.Status = "resolved"
+			entry.PublicMetadata = metadata
+			response = testPublicPreKeyDirectoryHTTPResolveResponse{Status: "resolved", Entry: &entry, PublicMetadata: metadata}
+		}
+	}
+	if f.mutateResolve != nil {
+		f.mutateResolve(&response)
+	}
+	raw, err := json.Marshal(response)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(raw)
+}
+
+func (f *testHTTPPublicPreKeyDirectory) assertPublishBodyDoesNotContain(t *testing.T, markers ...string) {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.publishBodies) == 0 {
+		t.Fatal("fake HTTP directory did not receive a publish body")
+	}
+	for _, marker := range markers {
+		for _, body := range f.publishBodies {
+			if bytes.Contains(body, []byte(marker)) {
+				t.Fatalf("fake HTTP directory publish body leaked %q: %s", marker, body)
+			}
+		}
+	}
+}
+
+func (f *testHTTPPublicPreKeyDirectory) lastResolveQuery() url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.resolveQueries) == 0 {
+		return nil
+	}
+	return f.resolveQueries[len(f.resolveQueries)-1]
+}
+
+func readAllForTest(t *testing.T, r *http.Request) []byte {
+	t.Helper()
+	raw := new(bytes.Buffer)
+	if _, err := raw.ReadFrom(r.Body); err != nil {
+		t.Fatalf("read request body: %v", err)
+	}
+	return raw.Bytes()
 }
