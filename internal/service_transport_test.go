@@ -290,7 +290,7 @@ func TestServiceLiveSubmitOutputRedactsRawInputs(t *testing.T) {
 			IdempotencyKey:      "idem-redact",
 			RecipientRef:        "phone:+15551234567",
 			PayloadRef:          "hello from plaintext",
-			CredentialRef:       "credential-raw-secret",
+			CredentialRef:       "foo://credential-raw-secret",
 			AuditRef:            "audit://case/1",
 			ChallengeRef:        "challenge://send/1",
 			NonExportableKeyRef: "kms://signal/account-a/device-1",
@@ -303,7 +303,7 @@ func TestServiceLiveSubmitOutputRedactsRawInputs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal output: %v", err)
 	}
-	for _, secret := range []string{"phone:+15551234567", "hello from plaintext", "credential-raw-secret"} {
+	for _, secret := range []string{"phone:+15551234567", "hello from plaintext", "foo://credential-raw-secret", "credential-raw-secret"} {
 		if jsonContains(raw, secret) {
 			t.Fatalf("output leaked %q: %s", secret, raw)
 		}

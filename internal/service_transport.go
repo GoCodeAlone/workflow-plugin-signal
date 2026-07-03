@@ -410,10 +410,52 @@ func operationActions(operation string) []servicepolicy.Action {
 }
 
 func safeSignalRef(value string) string {
-	if value == "" || strings.Contains(value, "://") {
+	if value == "" || isAllowedSignalRef(value) {
 		return value
 	}
 	return "redacted"
+}
+
+func isAllowedSignalRef(value string) bool {
+	scheme, rest, ok := strings.Cut(value, "://")
+	if !ok || scheme == "" || rest == "" {
+		return false
+	}
+	return allowedSignalRefSchemes[scheme]
+}
+
+var allowedSignalRefSchemes = map[string]bool{
+	"account":    true,
+	"approval":   true,
+	"attest":     true,
+	"audit":      true,
+	"authz":      true,
+	"backup":     true,
+	"backup-id":  true,
+	"blob":       true,
+	"challenge":  true,
+	"consent":    true,
+	"credential": true,
+	"cursor":     true,
+	"custody":    true,
+	"device":     true,
+	"evidence":   true,
+	"kms":        true,
+	"message":    true,
+	"op":         true,
+	"payload":    true,
+	"policy":     true,
+	"principal":  true,
+	"recipient":  true,
+	"revoked":    true,
+	"rotation":   true,
+	"scenario":   true,
+	"secret":     true,
+	"test":       true,
+	"ticket":     true,
+	"unlink":     true,
+	"worker":     true,
+	"workflow":   true,
 }
 
 func signalServiceTransportRecords(ref string) []fake.ServiceClientRecord {

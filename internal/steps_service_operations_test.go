@@ -27,7 +27,7 @@ func TestServiceOperationPrepareBuildsEnvelopeWithoutSubmit(t *testing.T) {
 			PayloadRef:      "payload://ciphertext/1",
 			ConsentRef:      "consent://send/1",
 			AuditRef:        "audit://send/1",
-			CredentialRef:   "credential://alice",
+			CredentialRef:   "foo://credential-raw-secret",
 			RequestedAtUnix: 1_783_000_000,
 		},
 	})
@@ -43,6 +43,16 @@ func TestServiceOperationPrepareBuildsEnvelopeWithoutSubmit(t *testing.T) {
 	}
 	if got := out.GetEnvelope().GetPayloadRef(); got != "payload://ciphertext/1" {
 		t.Fatalf("payload_ref = %q", got)
+	}
+	if got := out.GetEnvelope().GetCredentialRef(); got != "redacted" {
+		t.Fatalf("credential_ref = %q, want redacted", got)
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte("foo://credential-raw-secret")) || bytes.Contains(raw, []byte("credential-raw-secret")) {
+		t.Fatalf("operation output leaked raw scheme-shaped credential: %s", raw)
 	}
 
 	fallback, err := ExecuteSignalServiceSendPrepare(context.Background(), sdk.TypedStepRequest[*contracts.ServiceSendPrepareConfig, *contracts.ServiceSendPrepareInput]{
