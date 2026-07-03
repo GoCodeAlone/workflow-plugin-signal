@@ -1,0 +1,110 @@
+plugins:
+  external:
+    - name: workflow-plugin-signal
+
+modules:
+  - name: service_custody
+    type: signal.key_custody
+    config:
+      custody_ref: custody://signal/{{ .tenant }}/device-1
+      account_ref: account://signal/{{ .tenant }}
+      non_exportable_key_ref: kms://signal/{{ .tenant }}/device-1
+  - name: service_account
+    type: signal.account_ref
+    config:
+      account_ref: account://signal/{{ .tenant }}
+      device_ref: device://signal/{{ .tenant }}/device-1
+      custody_ref: custody://signal/{{ .tenant }}/device-1
+      credential_ref: secret://signal/{{ .tenant }}/credential
+      consent_ref: consent://signal/{{ .tenant }}/consent
+      audit_ref: audit://signal/{{ .tenant }}/audit
+
+pipelines:
+  service_live_dryrun_boundary:
+    steps:
+      - name: denied_input
+        type: step.set
+        config:
+          values:
+            mode: live
+            operation: send
+            account_ref: account://signal/{{ .tenant }}
+            idempotency_key: "{{ .request_id }}-no-dry-run"
+            recipient_ref: "{{ .recipient_ref }}"
+            payload_ref: "{{ .payload_ref }}"
+            approval:
+              operator_approval_id: approval://signal/{{ .tenant }}/operator
+              operator_approval_scope: signal-live
+              operator_approval_expires_unix: 1783003600
+              service_authorization_type: official-test-endpoint
+              service_authorization_evidence_ref: evidence://signal/{{ .tenant }}/service-auth
+              service_authorization_expires_unix: 1783003600
+              account_ref: account://signal/{{ .tenant }}
+              account_consent_evidence_ref: consent://signal/{{ .tenant }}/owner
+              account_consent_expires_unix: 1783003600
+              custody_backend: workflow-host
+              custody_key_handle_ref: kms://signal/{{ .tenant }}/device-1
+              custody_backup_ref: backup://signal/{{ .tenant }}/device-1
+              custody_rotation_ref: rotation://signal/{{ .tenant }}/device-1
+              abuse_idempotency_required: true
+              abuse_rate_limit_ref: policy://signal/rate-limit
+              abuse_recipient_allowlist_ref: policy://signal/{{ .tenant }}/recipients
+              abuse_challenge_policy_ref: policy://signal/challenge
+              abuse_backoff_policy_ref: policy://signal/backoff
+              egress_endpoint_allowlist:
+                - https://signal-sandbox.invalid
+              egress_tls_policy_ref: policy://signal/tls
+              audit_ref: audit://signal/{{ .tenant }}/dry-run
+              audit_retention_ref: policy://signal/audit-retention
+              audit_redaction_ref: policy://signal/audit-redaction
+      - name: denied_live
+        type: step.signal_service_live_submit
+      - name: dryrun_input
+        type: step.set
+        config:
+          values:
+            mode: live
+            operation: send
+            account_ref: account://signal/{{ .tenant }}
+            idempotency_key: "{{ .request_id }}-dry-run"
+            recipient_ref: "{{ .recipient_ref }}"
+            payload_ref: "{{ .payload_ref }}"
+            approval:
+              operator_approval_id: approval://signal/{{ .tenant }}/operator
+              operator_approval_scope: signal-live
+              operator_approval_expires_unix: 1783003600
+              service_authorization_type: official-test-endpoint
+              service_authorization_evidence_ref: evidence://signal/{{ .tenant }}/service-auth
+              service_authorization_expires_unix: 1783003600
+              account_ref: account://signal/{{ .tenant }}
+              account_consent_evidence_ref: consent://signal/{{ .tenant }}/owner
+              account_consent_expires_unix: 1783003600
+              custody_backend: workflow-host
+              custody_key_handle_ref: kms://signal/{{ .tenant }}/device-1
+              custody_backup_ref: backup://signal/{{ .tenant }}/device-1
+              custody_rotation_ref: rotation://signal/{{ .tenant }}/device-1
+              abuse_idempotency_required: true
+              abuse_rate_limit_ref: policy://signal/rate-limit
+              abuse_recipient_allowlist_ref: policy://signal/{{ .tenant }}/recipients
+              abuse_challenge_policy_ref: policy://signal/challenge
+              abuse_backoff_policy_ref: policy://signal/backoff
+              egress_endpoint_allowlist:
+                - https://signal-sandbox.invalid
+              egress_tls_policy_ref: policy://signal/tls
+              egress_dry_run: true
+              audit_ref: audit://signal/{{ .tenant }}/dry-run
+              audit_retention_ref: policy://signal/audit-retention
+              audit_redaction_ref: policy://signal/audit-redaction
+      - name: dryrun_live
+        type: step.signal_service_live_submit
+      - name: summary
+        type: step.set
+        config:
+          values:
+            denied_status: "{{ index .steps \"denied_live\" \"status\" }}"
+            denied_reason: "{{ index .steps \"denied_live\" \"denied_reasons\" }}"
+            dryrun_status: "{{ index .steps \"dryrun_live\" \"status\" }}"
+            approval_ready: "{{ index .steps \"dryrun_live\" \"approval_ready\" }}"
+            egress_dry_run: "{{ index .steps \"dryrun_live\" \"egress_dry_run\" }}"
+            live_egress_attempted: "{{ index .steps \"dryrun_live\" \"live_egress_attempted\" }}"
+    on_error: stop
