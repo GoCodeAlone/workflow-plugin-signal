@@ -68,6 +68,53 @@ message SignalFingerprintAssertOutput {
   bool matched_scannable = 5;
 }
 
+message SignalTrustStoreConfig {
+  string store_ref = 1;
+  string backend = 2;
+  string storage_path = 3;
+  bool allow_local_file = 4;
+  string audit_path = 5;
+  bool fail_on_corrupt = 6;
+  bool production_policy = 7;
+  bool allow_production_local_file = 8;
+}
+
+message SignalTrustObserveConfig {
+  string store_ref = 1;
+  string policy = 2;
+  uint32 version = 3;
+  uint32 iterations = 4;
+  string expected_display = 5;
+  string expected_scannable_hex = 6;
+}
+
+message SignalTrustObserveInput {
+  string trust_ref = 1;
+  string local_id = 2;
+  string local_key = 3;
+  string remote_id = 4;
+  string remote_key = 5;
+  string policy = 6;
+  uint32 version = 7;
+  uint32 iterations = 8;
+  string expected_display = 9;
+  string expected_scannable_hex = 10;
+  string reason_ref = 11;
+}
+
+message SignalTrustObserveOutput {
+  bool trusted = 1;
+  string status = 2;
+  string trust_ref = 3;
+  string record_ref = 4;
+  string display = 5;
+  string scannable_hex = 6;
+  bool matched_display = 7;
+  bool matched_scannable = 8;
+  bool created = 9;
+  bool changed = 10;
+}
+
 message SessionPrepareConfig {
   string identity_ref = 1;
 }

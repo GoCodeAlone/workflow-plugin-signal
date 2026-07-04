@@ -45,6 +45,7 @@ var signalModuleTypes = []string{
 	"signal.envelope_store",
 	"signal.account_ref",
 	"signal.public_prekey_directory",
+	"signal.trust_store",
 	"trigger.signal_envelope",
 	"trigger.signal_service_envelope",
 }
@@ -59,6 +60,7 @@ var signalStepTypes = []string{
 	"step.signal_sender_unseal",
 	"step.signal_fingerprint",
 	"step.signal_fingerprint_assert",
+	"step.signal_trust_observe",
 	"step.signal_account_keys",
 	"step.signal_username_link_create",
 	"step.signal_username_link_decrypt",
@@ -162,6 +164,11 @@ func (p *SignalProvider) CreateTypedModule(typeName, name string, config *anypb.
 			return newPublicPreKeyDirectoryModule(name, cfg), nil
 		})
 		return factory.CreateTypedModule(typeName, name, config)
+	case "signal.trust_store":
+		factory := sdk.NewTypedModuleFactory(typeName, &contracts.SignalTrustStoreConfig{}, func(name string, cfg *contracts.SignalTrustStoreConfig) (sdk.ModuleInstance, error) {
+			return newSignalTrustStoreModule(name, cfg), nil
+		})
+		return factory.CreateTypedModule(typeName, name, config)
 	case "trigger.signal_envelope":
 		factory := sdk.NewTypedModuleFactory(typeName, &contracts.EnvelopeTriggerConfig{}, func(name string, cfg *contracts.EnvelopeTriggerConfig) (sdk.ModuleInstance, error) {
 			return newEnvelopeTriggerModule(name, cfg), nil
@@ -254,6 +261,14 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			&contracts.SignalFingerprintAssertConfig{},
 			&contracts.SignalFingerprintAssertInput{},
 			ExecuteSignalFingerprintAssert,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_trust_observe":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.SignalTrustObserveConfig{},
+			&contracts.SignalTrustObserveInput{},
+			ExecuteSignalTrustObserve,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_account_keys":
@@ -585,6 +600,7 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			moduleContract("signal.envelope_store", pkg+"EnvelopeStoreConfig"),
 			moduleContract("signal.account_ref", pkg+"AccountRefConfig"),
 			moduleContract("signal.public_prekey_directory", pkg+"PublicPreKeyDirectoryConfig"),
+			moduleContract("signal.trust_store", pkg+"SignalTrustStoreConfig"),
 			moduleContract("trigger.signal_envelope", pkg+"EnvelopeTriggerConfig"),
 			moduleContract("trigger.signal_service_envelope", pkg+"ServiceEnvelopeTriggerConfig"),
 			stepContract("step.signal_session_prepare", pkg+"SessionPrepareConfig", pkg+"SessionPrepareInput", pkg+"SessionPrepareOutput"),
@@ -596,6 +612,7 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_sender_unseal", pkg+"SenderUnsealConfig", pkg+"SenderUnsealInput", pkg+"SenderUnsealOutput"),
 			stepContract("step.signal_fingerprint", pkg+"SignalFingerprintConfig", pkg+"SignalFingerprintInput", pkg+"SignalFingerprintOutput"),
 			stepContract("step.signal_fingerprint_assert", pkg+"SignalFingerprintAssertConfig", pkg+"SignalFingerprintAssertInput", pkg+"SignalFingerprintAssertOutput"),
+			stepContract("step.signal_trust_observe", pkg+"SignalTrustObserveConfig", pkg+"SignalTrustObserveInput", pkg+"SignalTrustObserveOutput"),
 			stepContract("step.signal_account_keys", pkg+"AccountKeysConfig", pkg+"AccountKeysInput", pkg+"AccountKeysOutput"),
 			stepContract("step.signal_username_link_create", pkg+"UsernameLinkCreateConfig", pkg+"UsernameLinkCreateInput", pkg+"UsernameLinkCreateOutput"),
 			stepContract("step.signal_username_link_decrypt", pkg+"UsernameLinkDecryptConfig", pkg+"UsernameLinkDecryptInput", pkg+"UsernameLinkDecryptOutput"),

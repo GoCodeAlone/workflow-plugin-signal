@@ -96,6 +96,90 @@ func ExecuteSignalFingerprintAssert(
 	}, nil
 }
 
+// ExecuteSignalTrustObserve computes a Signal fingerprint and evaluates it
+// against a persistent trust policy store.
+func ExecuteSignalTrustObserve(
+	ctx context.Context,
+	req sdk.TypedStepRequest[*contracts.SignalTrustObserveConfig, *contracts.SignalTrustObserveInput],
+) (*sdk.TypedStepResult[*contracts.SignalTrustObserveOutput], error) {
+	_ = ctx
+	if req.Input == nil {
+		return nil, fmt.Errorf("signal trust observe: missing input")
+	}
+	store, err := lookupSignalTrustStore(firstNonEmpty(req.Config.GetStoreRef(), req.Input.GetTrustRef()))
+	if err != nil {
+		return nil, fmt.Errorf("signal trust observe: %w", err)
+	}
+	policy := firstNonEmpty(req.Input.GetPolicy(), req.Config.GetPolicy(), signalTrustPolicyTOFU)
+	version := firstNonZero(req.Input.GetVersion(), req.Config.GetVersion())
+	iterations := firstNonZero(req.Input.GetIterations(), req.Config.GetIterations())
+	display, scannableHex, err := computeSignalFingerprint("signal trust observe", version, iterations, req.Input.GetLocalId(), req.Input.GetLocalKey(), req.Input.GetRemoteId(), req.Input.GetRemoteKey())
+	if err != nil {
+		return nil, err
+	}
+
+	expectedDisplay := firstNonEmpty(req.Input.GetExpectedDisplay(), req.Config.GetExpectedDisplay())
+	expectedScannableHex := firstNonEmpty(req.Input.GetExpectedScannableHex(), req.Config.GetExpectedScannableHex())
+	matchedDisplay, matchedScannable, err := matchSignalTrustExpected(policy, display, scannableHex, expectedDisplay, expectedScannableHex)
+	if err != nil {
+		_ = store.auditDecision(req.Input.GetTrustRef(), "", signalTrustStatusExpectedMismatch, policy, req.Input.GetReasonRef())
+		return nil, err
+	}
+
+	result, err := store.observe(signalTrustObserveRequest{
+		trustRef:     req.Input.GetTrustRef(),
+		localID:      req.Input.GetLocalId(),
+		remoteID:     req.Input.GetRemoteId(),
+		display:      display,
+		scannableHex: scannableHex,
+		policy:       policy,
+		reasonRef:    req.Input.GetReasonRef(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.SignalTrustObserveOutput]{
+		Output: &contracts.SignalTrustObserveOutput{
+			Trusted:          result.trusted,
+			Status:           result.status,
+			TrustRef:         result.record.TrustRef,
+			RecordRef:        result.record.RecordRef,
+			Display:          display,
+			ScannableHex:     scannableHex,
+			MatchedDisplay:   matchedDisplay,
+			MatchedScannable: matchedScannable,
+			Created:          result.created,
+			Changed:          false,
+		},
+	}, nil
+}
+
+func matchSignalTrustExpected(policy, display, scannableHex, expectedDisplay, expectedScannableHex string) (bool, bool, error) {
+	if policy != signalTrustPolicyPinExpected {
+		return false, false, nil
+	}
+	normalizedExpectedDisplay := normalizeSafetyNumber(expectedDisplay)
+	normalizedExpectedScannable := normalizeScannableHex(expectedScannableHex)
+	if normalizedExpectedDisplay == "" && normalizedExpectedScannable == "" {
+		return false, false, fmt.Errorf("signal trust observe: expected_mismatch: expected_display or expected_scannable_hex is required")
+	}
+	matchedDisplay := false
+	if normalizedExpectedDisplay != "" {
+		matchedDisplay = normalizedExpectedDisplay == normalizeSafetyNumber(display)
+		if !matchedDisplay {
+			return false, false, fmt.Errorf("signal trust observe: expected_mismatch")
+		}
+	}
+	matchedScannable := false
+	if normalizedExpectedScannable != "" {
+		matchedScannable = normalizedExpectedScannable == normalizeScannableHex(scannableHex)
+		if !matchedScannable {
+			return matchedDisplay, false, fmt.Errorf("signal trust observe: expected_mismatch")
+		}
+	}
+	return matchedDisplay, matchedScannable, nil
+}
+
 func computeSignalFingerprint(operation string, version, iterations uint32, localID, localKeyValue, remoteID, remoteKeyValue string) (string, string, error) {
 	localKey, err := decodePublicKey(localKeyValue)
 	if err != nil {
