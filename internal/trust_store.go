@@ -27,6 +27,7 @@ const (
 	signalTrustStatusChanged          = "changed"
 	signalTrustStatusMissing          = "missing"
 	signalTrustStatusExpectedMismatch = "expected_mismatch"
+	signalTrustStatusReset            = "reset"
 )
 
 type signalTrustStoreModule struct {
@@ -71,13 +72,14 @@ type signalTrustRecord struct {
 }
 
 type signalTrustAuditEntry struct {
-	StoreRef  string `json:"store_ref"`
-	TrustRef  string `json:"trust_ref"`
-	RecordRef string `json:"record_ref,omitempty"`
-	Status    string `json:"status"`
-	Policy    string `json:"policy"`
-	ReasonRef string `json:"reason_ref,omitempty"`
-	AtUnix    int64  `json:"at_unix"`
+	StoreRef          string `json:"store_ref"`
+	TrustRef          string `json:"trust_ref"`
+	RecordRef         string `json:"record_ref,omitempty"`
+	PreviousRecordRef string `json:"previous_record_ref,omitempty"`
+	Status            string `json:"status"`
+	Policy            string `json:"policy"`
+	ReasonRef         string `json:"reason_ref,omitempty"`
+	AtUnix            int64  `json:"at_unix"`
 }
 
 var (
@@ -229,6 +231,73 @@ func (s *signalTrustStore) observe(in signalTrustObserveRequest) (*signalTrustOb
 	return &signalTrustObserveResult{record: cloneSignalTrustRecord(record), status: signalTrustStatusTrusted, trusted: true}, nil
 }
 
+func (s *signalTrustStore) reset(in signalTrustResetRequest) (*signalTrustResetResult, error) {
+	if in.trustRef == "" {
+		return nil, fmt.Errorf("signal trust reset: trust_ref is required")
+	}
+	if in.reasonRef == "" {
+		return nil, fmt.Errorf("signal trust reset: reason_ref is required")
+	}
+	policy := firstNonEmpty(in.policy, signalTrustPolicyRequireExisting)
+	now := time.Now().Unix()
+	recordRef := signalTrustRecordRef(in.trustRef, in.scannableHex)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous := s.records[in.trustRef]
+	if previous == nil {
+		if !in.allowBootstrap {
+			_ = s.auditLocked(signalTrustAuditEntry{StoreRef: s.ref, TrustRef: in.trustRef, Status: signalTrustStatusMissing, Policy: policy, ReasonRef: in.reasonRef, AtUnix: now})
+			return nil, fmt.Errorf("signal trust reset: missing trust_ref %q", in.trustRef)
+		}
+	} else if in.previousRecordRef != "" && previous.RecordRef != in.previousRecordRef {
+		return nil, fmt.Errorf("signal trust reset: previous_record_ref mismatch")
+	}
+
+	previousRecordRef := ""
+	firstObservedAtUnix := now
+	if previous != nil {
+		previousRecordRef = previous.RecordRef
+		firstObservedAtUnix = previous.FirstObservedAtUnix
+	}
+	record := &signalTrustRecord{
+		TrustRef:            in.trustRef,
+		RecordRef:           recordRef,
+		Display:             in.display,
+		ScannableHex:        normalizeScannableHex(in.scannableHex),
+		FingerprintSHA256:   signalTrustFingerprintHash(in.display, in.scannableHex),
+		LocalID:             in.localID,
+		RemoteID:            in.remoteID,
+		Policy:              policy,
+		ReasonRef:           in.reasonRef,
+		FirstObservedAtUnix: firstObservedAtUnix,
+		LastObservedAtUnix:  now,
+	}
+	s.records[in.trustRef] = record
+	if err := s.persistLocked(); err != nil {
+		return nil, err
+	}
+	if err := s.auditLocked(signalTrustAuditEntry{
+		StoreRef:          s.ref,
+		TrustRef:          in.trustRef,
+		RecordRef:         record.RecordRef,
+		PreviousRecordRef: previousRecordRef,
+		Status:            signalTrustStatusReset,
+		Policy:            policy,
+		ReasonRef:         in.reasonRef,
+		AtUnix:            now,
+	}); err != nil {
+		return nil, err
+	}
+	return &signalTrustResetResult{
+		record:            cloneSignalTrustRecord(record),
+		previousRecordRef: previousRecordRef,
+		status:            signalTrustStatusReset,
+		trusted:           true,
+		rotated:           previousRecordRef != "" && previousRecordRef != record.RecordRef,
+	}, nil
+}
+
 func (s *signalTrustStore) auditDecision(trustRef, recordRef, status, policy, reasonRef string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -258,6 +327,26 @@ type signalTrustObserveResult struct {
 	status  string
 	trusted bool
 	created bool
+}
+
+type signalTrustResetRequest struct {
+	trustRef          string
+	localID           string
+	remoteID          string
+	display           string
+	scannableHex      string
+	policy            string
+	reasonRef         string
+	previousRecordRef string
+	allowBootstrap    bool
+}
+
+type signalTrustResetResult struct {
+	record            *signalTrustRecord
+	previousRecordRef string
+	status            string
+	trusted           bool
+	rotated           bool
 }
 
 func (s *signalTrustStore) load() error {

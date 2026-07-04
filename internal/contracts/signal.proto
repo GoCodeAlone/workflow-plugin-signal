@@ -115,6 +115,39 @@ message SignalTrustObserveOutput {
   bool changed = 10;
 }
 
+message SignalTrustResetConfig {
+  string store_ref = 1;
+  string policy = 2;
+  uint32 version = 3;
+  uint32 iterations = 4;
+  bool allow_bootstrap = 5;
+}
+
+message SignalTrustResetInput {
+  string trust_ref = 1;
+  string local_id = 2;
+  string local_key = 3;
+  string remote_id = 4;
+  string remote_key = 5;
+  string policy = 6;
+  uint32 version = 7;
+  uint32 iterations = 8;
+  string reason_ref = 9;
+  string previous_record_ref = 10;
+  bool allow_bootstrap = 11;
+}
+
+message SignalTrustResetOutput {
+  bool trusted = 1;
+  string status = 2;
+  string trust_ref = 3;
+  string record_ref = 4;
+  string previous_record_ref = 5;
+  bool rotated = 6;
+  string reason_ref = 7;
+  string fingerprint_sha256 = 8;
+}
+
 message SessionPrepareConfig {
   string identity_ref = 1;
 }

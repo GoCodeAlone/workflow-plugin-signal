@@ -1,0 +1,108 @@
+plugins:
+  external:
+    - name: workflow-plugin-signal
+
+modules:
+  - name: local_identity
+    type: signal.identity_store
+    config:
+      identity_ref: local
+      local_id: local@example.test
+      device_id: 1
+      registration_id: 7001
+  - name: remote_identity
+    type: signal.identity_store
+    config:
+      identity_ref: remote
+      local_id: remote@example.test
+      device_id: 1
+      registration_id: 7002
+  - name: rotated_remote_identity
+    type: signal.identity_store
+    config:
+      identity_ref: rotated_remote
+      local_id: rotated-remote@example.test
+      device_id: 1
+      registration_id: 7003
+  - name: trust_store
+    type: signal.trust_store
+    config:
+      store_ref: trust_store
+      backend: memory
+
+pipelines:
+  trust_reset:
+    steps:
+      - name: prepare_local
+        type: step.signal_session_prepare
+        config:
+          identity_ref: local
+      - name: prepare_remote
+        type: step.signal_session_prepare
+        config:
+          identity_ref: remote
+      - name: prepare_rotated_remote
+        type: step.signal_session_prepare
+        config:
+          identity_ref: rotated_remote
+      - name: first_trust_input
+        type: step.set
+        config:
+          values:
+            trust_ref: "pair://{{ .tenant }}/{{ .sender }}/{{ .recipient }}"
+            local_id: local@example.test
+            local_key: "{{ index .steps \"prepare_local\" \"bundle\" \"identity_key\" }}"
+            remote_id: remote@example.test
+            remote_key: "{{ index .steps \"prepare_remote\" \"bundle\" \"identity_key\" }}"
+            reason_ref: "request://{{ .tenant }}/{{ .message_ref }}/first"
+      - name: first_trust
+        type: step.signal_trust_observe
+        config:
+          store_ref: trust_store
+          policy: trust_on_first_use
+          version: 1
+          iterations: 5200
+      - name: reset_input
+        type: step.set
+        config:
+          values:
+            trust_ref: "pair://{{ .tenant }}/{{ .sender }}/{{ .recipient }}"
+            local_id: local@example.test
+            local_key: "{{ index .steps \"prepare_local\" \"bundle\" \"identity_key\" }}"
+            remote_id: remote@example.test
+            remote_key: "{{ index .steps \"prepare_rotated_remote\" \"bundle\" \"identity_key\" }}"
+            reason_ref: "approval://{{ .tenant }}/{{ .message_ref }}/rotate"
+            previous_record_ref: "{{ index .steps \"first_trust\" \"record_ref\" }}"
+      - name: reset_trust
+        type: step.signal_trust_reset
+        config:
+          store_ref: trust_store
+          policy: require_existing
+          version: 1
+          iterations: 5200
+      - name: after_reset_input
+        type: step.set
+        config:
+          values:
+            trust_ref: "pair://{{ .tenant }}/{{ .sender }}/{{ .recipient }}"
+            local_id: local@example.test
+            local_key: "{{ index .steps \"prepare_local\" \"bundle\" \"identity_key\" }}"
+            remote_id: remote@example.test
+            remote_key: "{{ index .steps \"prepare_rotated_remote\" \"bundle\" \"identity_key\" }}"
+            reason_ref: "request://{{ .tenant }}/{{ .message_ref }}/after-reset"
+      - name: after_reset_trust
+        type: step.signal_trust_observe
+        config:
+          store_ref: trust_store
+          policy: require_existing
+          version: 1
+          iterations: 5200
+      - name: summary
+        type: step.set
+        config:
+          values:
+            trust_ref: "{{ index .steps \"reset_trust\" \"trust_ref\" }}"
+            reset_status: "{{ index .steps \"reset_trust\" \"status\" }}"
+            rotated: "{{ index .steps \"reset_trust\" \"rotated\" }}"
+            after_reset_status: "{{ index .steps \"after_reset_trust\" \"status\" }}"
+    on_error: stop
