@@ -231,6 +231,7 @@ func TestPluginJSONCapabilitiesMatchRuntimeProvider(t *testing.T) {
 		"signal.envelope_store",
 		"signal.account_ref",
 		"signal.public_prekey_directory",
+		"signal.trust_store",
 	})
 	assertStringSet(t, manifest.Capabilities.TriggerTypes, []string{
 		"trigger.signal_envelope",

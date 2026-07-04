@@ -86,10 +86,10 @@ func TestSignalTrustObservePinExpectedRejectsMismatch(t *testing.T) {
 
 	_, err := ExecuteSignalTrustObserve(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustObserveConfig, *contracts.SignalTrustObserveInput]{
 		Config: &contracts.SignalTrustObserveConfig{
-			StoreRef:         "trust-main",
-			Policy:           "pin_expected",
-			Version:          1,
-			Iterations:       5200,
+			StoreRef:        "trust-main",
+			Policy:          "pin_expected",
+			Version:         1,
+			Iterations:      5200,
 			ExpectedDisplay: "000000",
 		},
 		Input: trustObserveInput("pair://pinned", trustTestRemoteKey, ""),
