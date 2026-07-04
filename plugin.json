@@ -1,6 +1,6 @@
 {
   "name": "workflow-plugin-signal",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "author": "GoCodeAlone",
   "description": "Signal protocol primitives for Workflow",
   "license": "MIT",
@@ -13,33 +13,36 @@
     {
       "os": "linux",
       "arch": "amd64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.18.0/workflow-plugin-signal-linux-amd64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.19.0/workflow-plugin-signal-linux-amd64.tar.gz"
     },
     {
       "os": "linux",
       "arch": "arm64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.18.0/workflow-plugin-signal-linux-arm64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.19.0/workflow-plugin-signal-linux-arm64.tar.gz"
     },
     {
       "os": "darwin",
       "arch": "amd64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.18.0/workflow-plugin-signal-darwin-amd64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.19.0/workflow-plugin-signal-darwin-amd64.tar.gz"
     },
     {
       "os": "darwin",
       "arch": "arm64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.18.0/workflow-plugin-signal-darwin-arm64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.19.0/workflow-plugin-signal-darwin-arm64.tar.gz"
     },
     {
       "os": "windows",
       "arch": "amd64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.18.0/workflow-plugin-signal-windows-amd64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.19.0/workflow-plugin-signal-windows-amd64.tar.gz"
     }
   ],
   "stepTypes": [
     "step.signal_session_prepare",
     "step.signal_encrypt",
     "step.signal_decrypt",
+    "step.signal_sender_certificate_issue",
+    "step.signal_sender_seal",
+    "step.signal_sender_unseal",
     "step.signal_fingerprint",
     "step.signal_account_keys",
     "step.signal_username_link_create",
@@ -99,6 +102,9 @@
       "step.signal_session_prepare",
       "step.signal_encrypt",
       "step.signal_decrypt",
+      "step.signal_sender_certificate_issue",
+      "step.signal_sender_seal",
+      "step.signal_sender_unseal",
       "step.signal_fingerprint",
       "step.signal_account_keys",
       "step.signal_username_link_create",

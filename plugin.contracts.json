@@ -61,6 +61,12 @@
       "type": "signal.account_ref"
     },
     {
+      "config": "workflow.plugins.signal.v1.PublicPreKeyDirectoryConfig",
+      "kind": "module",
+      "mode": "strict",
+      "type": "signal.public_prekey_directory"
+    },
+    {
       "config": "workflow.plugins.signal.v1.EnvelopeTriggerConfig",
       "kind": "module",
       "mode": "strict",
@@ -95,6 +101,30 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.SignalDecryptOutput",
       "type": "step.signal_decrypt"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SenderCertificateIssueConfig",
+      "input": "workflow.plugins.signal.v1.SenderCertificateIssueInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SenderCertificateIssueOutput",
+      "type": "step.signal_sender_certificate_issue"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SenderSealConfig",
+      "input": "workflow.plugins.signal.v1.SenderSealInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SenderSealOutput",
+      "type": "step.signal_sender_seal"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SenderUnsealConfig",
+      "input": "workflow.plugins.signal.v1.SenderUnsealInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SenderUnsealOutput",
+      "type": "step.signal_sender_unseal"
     },
     {
       "config": "workflow.plugins.signal.v1.SignalFingerprintConfig",
@@ -367,6 +397,22 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.BlobDecryptOutput",
       "type": "step.signal_blob_decrypt"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.PublicPreKeyPublishConfig",
+      "input": "workflow.plugins.signal.v1.PublicPreKeyPublishInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.PublicPreKeyPublishOutput",
+      "type": "step.signal_public_prekey_publish"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.PublicPreKeyResolveConfig",
+      "input": "workflow.plugins.signal.v1.PublicPreKeyResolveInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.PublicPreKeyResolveOutput",
+      "type": "step.signal_public_prekey_resolve"
     }
   ],
   "version": "v1"

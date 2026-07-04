@@ -1,0 +1,110 @@
+plugins:
+  external:
+    - name: workflow-plugin-signal
+
+modules:
+  - name: sender_identity
+    type: signal.identity_store
+    config:
+      identity_ref: sender
+      local_id: sender@example.test
+      device_id: 1
+      registration_id: 3201
+  - name: recipient_identity
+    type: signal.identity_store
+    config:
+      identity_ref: recipient
+      local_id: recipient@example.test
+      device_id: 1
+      registration_id: 3202
+
+pipelines:
+  sealed_sender_two_party:
+    steps:
+      - name: prepare_recipient
+        type: step.signal_session_prepare
+        config:
+          identity_ref: recipient
+      - name: encrypt_input
+        type: step.set
+        config:
+          values:
+            remote_id: recipient@example.test
+            remote_device_id: 1
+            plaintext: c2VhbGVkIHNlbmRlciBwaXBlbGluZSBtZXNzYWdl
+            remote_bundle:
+              identity_ref: "{{ index .steps \"prepare_recipient\" \"bundle\" \"identity_ref\" }}"
+              local_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"local_id\" }}"
+              device_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"device_id\" }}"
+              registration_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"registration_id\" }}"
+              pre_key_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"pre_key_id\" }}"
+              pre_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"pre_key\" }}"
+              signed_pre_key_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"signed_pre_key_id\" }}"
+              signed_pre_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"signed_pre_key\" }}"
+              signed_pre_key_signature: "{{ index .steps \"prepare_recipient\" \"bundle\" \"signed_pre_key_signature\" }}"
+              kyber_pre_key_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"kyber_pre_key_id\" }}"
+              kyber_pre_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"kyber_pre_key\" }}"
+              kyber_pre_key_signature: "{{ index .steps \"prepare_recipient\" \"bundle\" \"kyber_pre_key_signature\" }}"
+              identity_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"identity_key\" }}"
+      - name: encrypt
+        type: step.signal_encrypt
+        config:
+          identity_ref: sender
+      - name: issue_sender_certificate
+        type: step.signal_sender_certificate_issue
+        config:
+          identity_ref: sender
+          ttl_seconds: 3600
+      - name: seal_input
+        type: step.set
+        config:
+          values:
+            envelope:
+              sender_id: "{{ index .steps \"encrypt\" \"envelope\" \"sender_id\" }}"
+              sender_device_id: "{{ index .steps \"encrypt\" \"envelope\" \"sender_device_id\" }}"
+              recipient_id: "{{ index .steps \"encrypt\" \"envelope\" \"recipient_id\" }}"
+              recipient_device_id: "{{ index .steps \"encrypt\" \"envelope\" \"recipient_device_id\" }}"
+              message_type: "{{ index .steps \"encrypt\" \"envelope\" \"message_type\" }}"
+              ciphertext: "{{ index .steps \"encrypt\" \"envelope\" \"ciphertext\" }}"
+            sender_certificate: "{{ index .steps \"issue_sender_certificate\" \"sender_certificate\" }}"
+            recipient_identity_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"identity_key\" }}"
+      - name: seal
+        type: step.signal_sender_seal
+        config:
+          identity_ref: sender
+          content_hint: resendable
+      - name: unseal_input
+        type: step.set
+        config:
+          values:
+            principal: "principal://{{ .recipient }}"
+            sealed_message:
+              recipient_id: "{{ index .steps \"seal\" \"sealed_message\" \"recipient_id\" }}"
+              recipient_device_id: "{{ index .steps \"seal\" \"sealed_message\" \"recipient_device_id\" }}"
+              version: "{{ index .steps \"seal\" \"sealed_message\" \"version\" }}"
+              content_hint: "{{ index .steps \"seal\" \"sealed_message\" \"content_hint\" }}"
+              sealed_message: "{{ index .steps \"seal\" \"sealed_message\" \"sealed_message\" }}"
+            trust_root_public_key: "{{ index .steps \"issue_sender_certificate\" \"trust_root_public_key\" }}"
+      - name: unseal
+        type: step.signal_sender_unseal
+        config:
+          identity_ref: recipient
+          required_principal: "principal://{{ .recipient }}"
+      - name: decrypt_input
+        type: step.set
+        config:
+          values:
+            principal: "principal://{{ .recipient }}"
+            envelope:
+              sender_id: "{{ index .steps \"unseal\" \"envelope\" \"sender_id\" }}"
+              sender_device_id: "{{ index .steps \"unseal\" \"envelope\" \"sender_device_id\" }}"
+              recipient_id: "{{ index .steps \"unseal\" \"envelope\" \"recipient_id\" }}"
+              recipient_device_id: "{{ index .steps \"unseal\" \"envelope\" \"recipient_device_id\" }}"
+              message_type: "{{ index .steps \"unseal\" \"envelope\" \"message_type\" }}"
+              ciphertext: "{{ index .steps \"unseal\" \"envelope\" \"ciphertext\" }}"
+      - name: decrypt
+        type: step.signal_decrypt
+        config:
+          identity_ref: recipient
+          required_principal: "principal://{{ .recipient }}"
+    on_error: stop
