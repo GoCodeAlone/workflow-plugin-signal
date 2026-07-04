@@ -406,6 +406,183 @@ func TestPublicPreKeyDirectoryFileBackendIgnoresPartialTempSnapshot(t *testing.T
 	}
 }
 
+func TestPublicPreKeyDirectoryObjectStoreBackendPersistsReloadsAndHidesRawIntakeRefs(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	registerPublicPreKeyIdentity(t)
+	storeRoot := filepath.Join(t.TempDir(), "objects")
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:            "directory://object",
+		Backend:                 "object_store",
+		StoragePath:             storeRoot,
+		AllowObjectStoreBackend: true,
+		DefaultTtlSeconds:       60,
+	})
+
+	published := publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+		DirectoryRef:    "directory://object",
+		IntakeRef:       "intake://support/object",
+		IdentityRef:     "host",
+		AudienceRef:     "audience://public",
+		MetadataRefs:    []string{"public://case-form", "custody://private"},
+		RequestedAtUnix: 100,
+	})
+	objects := publicPreKeyObjectStoreFilesForTest(t, storeRoot)
+	if len(objects) != 1 {
+		t.Fatalf("object store wrote %d objects, want 1: %v", len(objects), objects)
+	}
+	if strings.Contains(objects[0], "intake") || strings.Contains(objects[0], "support") {
+		t.Fatalf("object key leaked raw intake ref: %s", objects[0])
+	}
+	raw, err := os.ReadFile(objects[0])
+	if err != nil {
+		t.Fatalf("read public directory object: %v", err)
+	}
+	for _, forbidden := range [][]byte{[]byte("custody://"), []byte("credential://"), []byte("plaintext"), []byte("private-key-material")} {
+		if bytes.Contains(raw, forbidden) {
+			t.Fatalf("public directory object leaked forbidden marker %q: %s", forbidden, raw)
+		}
+	}
+
+	resetPublicPreKeyDirectoriesForTest()
+	reloaded := newPublicPreKeyDirectoryModule("public-object-reloaded", &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:            "directory://object",
+		Backend:                 "object_store",
+		StoragePath:             storeRoot,
+		AllowObjectStoreBackend: true,
+	})
+	if err := reloaded.Init(); err != nil {
+		t.Fatalf("reload object public directory: %v", err)
+	}
+	resolved := resolvePublicPreKey(t, &contracts.PublicPreKeyResolveInput{
+		DirectoryRef:    "directory://object",
+		IntakeRef:       "intake://support/object",
+		AudienceRef:     "audience://public",
+		RequestedAtUnix: 120,
+	})
+	if resolved.Output.GetStatus() != "resolved" {
+		t.Fatalf("resolve after object reload status = %q", resolved.Output.GetStatus())
+	}
+	if resolved.Output.GetBundleSha256() != published.Output.GetBundleSha256() {
+		t.Fatalf("object reloaded bundle hash = %q, want %q", resolved.Output.GetBundleSha256(), published.Output.GetBundleSha256())
+	}
+}
+
+func TestPublicPreKeyDirectoryObjectStoreBackendRejectsUnsafeConfig(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	storeRoot := filepath.Join(t.TempDir(), "objects")
+
+	for _, tc := range []struct {
+		name string
+		cfg  *contracts.PublicPreKeyDirectoryConfig
+	}{
+		{
+			name: "requires allow flag",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef: "directory://object",
+				Backend:      "object_store",
+				StoragePath:  storeRoot,
+			},
+		},
+		{
+			name: "requires storage path",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:            "directory://object",
+				Backend:                 "object_store",
+				AllowObjectStoreBackend: true,
+			},
+		},
+		{
+			name: "production rejects local object store",
+			cfg: &contracts.PublicPreKeyDirectoryConfig{
+				DirectoryRef:            "directory://object",
+				Backend:                 "object_store",
+				StoragePath:             storeRoot,
+				AllowObjectStoreBackend: true,
+				PolicyMode:              "production",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			module := newPublicPreKeyDirectoryModule("public-object-invalid", tc.cfg)
+			if err := module.Init(); err == nil {
+				t.Fatal("unsafe object public directory config succeeded")
+			}
+		})
+	}
+}
+
+func TestPublicPreKeyDirectoryObjectStoreBackendRejectsTamperedObjects(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	registerPublicPreKeyIdentity(t)
+	storeRoot := filepath.Join(t.TempDir(), "objects")
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:            "directory://object",
+		Backend:                 "object_store",
+		StoragePath:             storeRoot,
+		AllowObjectStoreBackend: true,
+	})
+	publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+		DirectoryRef: "directory://object",
+		IntakeRef:    "intake://tamper",
+		IdentityRef:  "host",
+	})
+	objects := publicPreKeyObjectStoreFilesForTest(t, storeRoot)
+	if len(objects) != 1 {
+		t.Fatalf("object store wrote %d objects, want 1: %v", len(objects), objects)
+	}
+	raw, err := os.ReadFile(objects[0])
+	if err != nil {
+		t.Fatalf("read public directory object: %v", err)
+	}
+	raw = bytes.Replace(raw, []byte("intake://tamper"), []byte("intake://altered"), 1)
+	if err := os.WriteFile(objects[0], raw, 0o600); err != nil {
+		t.Fatalf("write tampered public directory object: %v", err)
+	}
+
+	resetPublicPreKeyDirectoriesForTest()
+	if err := newPublicPreKeyDirectoryModule("public-object-corrupt", &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:            "directory://object",
+		Backend:                 "object_store",
+		StoragePath:             storeRoot,
+		AllowObjectStoreBackend: true,
+	}).Init(); err == nil {
+		t.Fatal("start with tampered public directory object succeeded")
+	}
+}
+
+func TestPublicPreKeyDirectoryObjectStoreBackendMaxEntriesAllowsUpdatesOnly(t *testing.T) {
+	resetPublicPreKeyFixtures(t)
+	registerPublicPreKeyIdentity(t)
+	storeRoot := filepath.Join(t.TempDir(), "objects")
+	initPublicPreKeyDirectory(t, &contracts.PublicPreKeyDirectoryConfig{
+		DirectoryRef:            "directory://object-limited",
+		Backend:                 "object_store",
+		StoragePath:             storeRoot,
+		AllowObjectStoreBackend: true,
+		MaxEntries:              1,
+	})
+
+	publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+		DirectoryRef: "directory://object-limited",
+		IntakeRef:    "intake://one",
+		IdentityRef:  "host",
+	})
+	if _, err := ExecuteSignalPublicPreKeyPublish(t.Context(), sdk.TypedStepRequest[*contracts.PublicPreKeyPublishConfig, *contracts.PublicPreKeyPublishInput]{
+		Config: &contracts.PublicPreKeyPublishConfig{DirectoryRef: "directory://object-limited"},
+		Input: &contracts.PublicPreKeyPublishInput{
+			IntakeRef:   "intake://two",
+			IdentityRef: "host",
+		},
+	}); err == nil {
+		t.Fatal("object publish over max_entries succeeded for new intake ref")
+	}
+	publishPublicPreKey(t, &contracts.PublicPreKeyPublishInput{
+		DirectoryRef: "directory://object-limited",
+		IntakeRef:    "intake://one",
+		IdentityRef:  "host",
+	})
+}
+
 func TestPublicPreKeyDirectoryHTTPBackendPublishResolve(t *testing.T) {
 	resetPublicPreKeyFixtures(t)
 	registerPublicPreKeyIdentity(t)
@@ -715,6 +892,27 @@ func resolvePublicPreKey(t *testing.T, input *contracts.PublicPreKeyResolveInput
 		t.Fatalf("resolve public pre-key: %v", err)
 	}
 	return resolved
+}
+
+func publicPreKeyObjectStoreFilesForTest(t *testing.T, root string) []string {
+	t.Helper()
+	var files []string
+	if err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".json") {
+			return nil
+		}
+		if strings.HasSuffix(path, ".tmp") {
+			return nil
+		}
+		files = append(files, path)
+		return nil
+	}); err != nil {
+		t.Fatalf("walk public directory object store: %v", err)
+	}
+	return files
 }
 
 type testHTTPPublicPreKeyDirectory struct {

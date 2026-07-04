@@ -28,6 +28,7 @@ const (
 	publicPreKeyDirectoryBackendMemory = "memory"
 	publicPreKeyDirectoryBackendFile   = "file"
 	publicPreKeyDirectoryBackendHTTP   = "http"
+	publicPreKeyDirectoryBackendObject = "object_store"
 	publicPreKeyDirectorySchemaVersion = 1
 
 	defaultPublicPreKeyDirectoryHTTPTimeout = 5 * time.Second
@@ -80,6 +81,15 @@ type publicPreKeyDirectoryFileEntry struct {
 	IdentityKeyFingerprint string                          `json:"identity_key_fingerprint"`
 }
 
+type publicPreKeyDirectoryObject struct {
+	SchemaVersion int                            `json:"schema_version"`
+	Backend       string                         `json:"backend"`
+	DirectoryRef  string                         `json:"directory_ref"`
+	IntakeRef     string                         `json:"intake_ref"`
+	Checksum      string                         `json:"checksum"`
+	Entry         publicPreKeyDirectoryFileEntry `json:"entry"`
+}
+
 type publicPreKeyDirectoryHTTPPublishRequest struct {
 	DirectoryRef string                         `json:"directory_ref"`
 	IntakeRef    string                         `json:"intake_ref"`
@@ -118,7 +128,7 @@ func (m *publicPreKeyDirectoryModule) Init() error {
 		return fmt.Errorf("signal public pre-key directory: directory_ref is required")
 	}
 	backend := strings.ToLower(firstNonEmpty(cfg.GetBackend(), publicPreKeyDirectoryBackendMemory))
-	if backend != publicPreKeyDirectoryBackendMemory && backend != publicPreKeyDirectoryBackendFile && backend != publicPreKeyDirectoryBackendHTTP {
+	if backend != publicPreKeyDirectoryBackendMemory && backend != publicPreKeyDirectoryBackendFile && backend != publicPreKeyDirectoryBackendHTTP && backend != publicPreKeyDirectoryBackendObject {
 		return fmt.Errorf("signal public pre-key directory: unsupported backend %q", backend)
 	}
 	if signalProductionPolicyMode(cfg.GetPolicyMode()) && backend != publicPreKeyDirectoryBackendHTTP {
@@ -132,6 +142,14 @@ func (m *publicPreKeyDirectoryModule) Init() error {
 		}
 		if cfg.GetStoragePath() == "" {
 			return fmt.Errorf("signal public pre-key directory: file backend requires storage_path")
+		}
+	}
+	if backend == publicPreKeyDirectoryBackendObject {
+		if !cfg.GetAllowObjectStoreBackend() {
+			return fmt.Errorf("signal public pre-key directory: object_store backend requires allow_object_store_backend")
+		}
+		if cfg.GetStoragePath() == "" {
+			return fmt.Errorf("signal public pre-key directory: object_store backend requires storage_path")
 		}
 	}
 	if backend == publicPreKeyDirectoryBackendHTTP {
@@ -156,6 +174,11 @@ func (m *publicPreKeyDirectoryModule) Init() error {
 	}
 	if backend == publicPreKeyDirectoryBackendFile {
 		if err := directory.loadFromFile(); err != nil {
+			return fmt.Errorf("signal public pre-key directory: %w", err)
+		}
+	}
+	if backend == publicPreKeyDirectoryBackendObject {
+		if err := directory.loadFromObjectStore(); err != nil {
 			return fmt.Errorf("signal public pre-key directory: %w", err)
 		}
 	}
@@ -400,9 +423,17 @@ func (d *publicPreKeyDirectory) loadFromFile() error {
 }
 
 func (d *publicPreKeyDirectory) persistLocked() error {
-	if d.backend != publicPreKeyDirectoryBackendFile {
+	switch d.backend {
+	case publicPreKeyDirectoryBackendFile:
+		return d.persistFileLocked()
+	case publicPreKeyDirectoryBackendObject:
+		return d.persistObjectStoreLocked()
+	default:
 		return nil
 	}
+}
+
+func (d *publicPreKeyDirectory) persistFileLocked() error {
 	snapshot := publicPreKeyDirectoryFileSnapshot{
 		SchemaVersion: publicPreKeyDirectorySchemaVersion,
 		Backend:       publicPreKeyDirectoryBackendFile,
@@ -428,6 +459,177 @@ func (d *publicPreKeyDirectory) persistLocked() error {
 		return fmt.Errorf("replace public directory file: %w", err)
 	}
 	return nil
+}
+
+func (d *publicPreKeyDirectory) loadFromObjectStore() error {
+	if err := os.MkdirAll(d.objectStoreEntriesDir(), 0o700); err != nil {
+		return fmt.Errorf("create public directory object store dir: %w", err)
+	}
+	loaded := map[string]publicPreKeyDirectoryEntry{}
+	err := filepath.WalkDir(d.objectStoreEntriesDir(), func(path string, dirEntry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if dirEntry.IsDir() {
+			return nil
+		}
+		if !strings.HasSuffix(dirEntry.Name(), ".json") {
+			return nil
+		}
+		object, entry, err := d.readObjectStoreEntry(path)
+		if err != nil {
+			return err
+		}
+		if _, exists := loaded[object.IntakeRef]; exists {
+			return fmt.Errorf("public directory object store contains duplicate intake ref %q", object.IntakeRef)
+		}
+		loaded[object.IntakeRef] = entry
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("read public directory object store: %w", err)
+	}
+	if d.maxEntries > 0 && uint32(len(loaded)) > d.maxEntries {
+		return fmt.Errorf("public directory object store contains %d entries, max_entries=%d", len(loaded), d.maxEntries)
+	}
+	d.entries = loaded
+	return nil
+}
+
+func (d *publicPreKeyDirectory) persistObjectStoreLocked() error {
+	if err := os.MkdirAll(d.objectStoreEntriesDir(), 0o700); err != nil {
+		return fmt.Errorf("create public directory object store dir: %w", err)
+	}
+	for intakeRef, entry := range d.entries {
+		if err := d.writeObjectStoreEntry(intakeRef, entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *publicPreKeyDirectory) writeObjectStoreEntry(intakeRef string, entry publicPreKeyDirectoryEntry) error {
+	object := publicPreKeyDirectoryObject{
+		SchemaVersion: publicPreKeyDirectorySchemaVersion,
+		Backend:       publicPreKeyDirectoryBackendObject,
+		DirectoryRef:  d.ref,
+		IntakeRef:     intakeRef,
+		Entry: publicPreKeyDirectoryFileEntry{
+			Bundle:                 clonePreKeyBundle(entry.bundle),
+			PublicMetadata:         clonePublicPreKeyMetadata(entry.metadata),
+			BundleSHA256:           entry.bundleSHA256,
+			IdentityKeyFingerprint: entry.identityKeyFingerprint,
+		},
+	}
+	checksum, err := publicPreKeyDirectoryObjectChecksum(object)
+	if err != nil {
+		return err
+	}
+	object.Checksum = checksum
+	raw, err := json.MarshalIndent(object, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode public directory object: %w", err)
+	}
+	objectPath := d.objectStoreEntryPath(intakeRef)
+	tmp := objectPath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return fmt.Errorf("write public directory temp object: %w", err)
+	}
+	if err := os.Rename(tmp, objectPath); err != nil {
+		return fmt.Errorf("replace public directory object: %w", err)
+	}
+	return nil
+}
+
+func (d *publicPreKeyDirectory) readObjectStoreEntry(path string) (publicPreKeyDirectoryObject, publicPreKeyDirectoryEntry, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return publicPreKeyDirectoryObject{}, publicPreKeyDirectoryEntry{}, fmt.Errorf("read public directory object %q: %w", filepath.Base(path), err)
+	}
+	var object publicPreKeyDirectoryObject
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return publicPreKeyDirectoryObject{}, publicPreKeyDirectoryEntry{}, fmt.Errorf("decode public directory object %q: %w", filepath.Base(path), err)
+	}
+	entry, err := d.validateObjectStoreEntry(object)
+	if err != nil {
+		return publicPreKeyDirectoryObject{}, publicPreKeyDirectoryEntry{}, fmt.Errorf("validate public directory object %q: %w", filepath.Base(path), err)
+	}
+	if path != d.objectStoreEntryPath(object.IntakeRef) {
+		return publicPreKeyDirectoryObject{}, publicPreKeyDirectoryEntry{}, fmt.Errorf("public directory object key mismatch for %q", object.IntakeRef)
+	}
+	return object, entry, nil
+}
+
+func (d *publicPreKeyDirectory) validateObjectStoreEntry(object publicPreKeyDirectoryObject) (publicPreKeyDirectoryEntry, error) {
+	if object.SchemaVersion != publicPreKeyDirectorySchemaVersion {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("unsupported schema_version=%d", object.SchemaVersion)
+	}
+	if object.Backend != publicPreKeyDirectoryBackendObject {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("backend=%q, want %q", object.Backend, publicPreKeyDirectoryBackendObject)
+	}
+	if object.DirectoryRef != d.ref {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("directory_ref mismatch")
+	}
+	if object.IntakeRef == "" {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("intake_ref is required")
+	}
+	if object.Checksum == "" {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("checksum is required")
+	}
+	expected, err := publicPreKeyDirectoryObjectChecksum(object)
+	if err != nil {
+		return publicPreKeyDirectoryEntry{}, err
+	}
+	if object.Checksum != expected {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("checksum mismatch")
+	}
+	fileEntry := object.Entry
+	if fileEntry.PublicMetadata == nil || fileEntry.PublicMetadata.GetIntakeRef() != object.IntakeRef {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("metadata intake_ref mismatch")
+	}
+	if fileEntry.PublicMetadata.GetDirectoryRef() != d.ref {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("metadata directory_ref mismatch")
+	}
+	if fileEntry.Bundle == nil {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("bundle is required")
+	}
+	bundleSHA256, err := hashPreKeyBundle(fileEntry.Bundle)
+	if err != nil {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("hash bundle: %w", err)
+	}
+	if fileEntry.BundleSHA256 == "" || fileEntry.BundleSHA256 != bundleSHA256 {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("bundle_sha256 mismatch")
+	}
+	identityFingerprint := identityKeyFingerprint(fileEntry.Bundle.GetIdentityKey())
+	if fileEntry.IdentityKeyFingerprint == "" || fileEntry.IdentityKeyFingerprint != identityFingerprint {
+		return publicPreKeyDirectoryEntry{}, fmt.Errorf("identity_key_fingerprint mismatch")
+	}
+	return publicPreKeyDirectoryEntry{
+		bundle:                 clonePreKeyBundle(fileEntry.Bundle),
+		metadata:               clonePublicPreKeyMetadata(fileEntry.PublicMetadata),
+		bundleSHA256:           fileEntry.BundleSHA256,
+		identityKeyFingerprint: fileEntry.IdentityKeyFingerprint,
+	}, nil
+}
+
+func (d *publicPreKeyDirectory) objectStoreEntriesDir() string {
+	sum := sha256.Sum256([]byte(d.ref))
+	return filepath.Join(d.storagePath, "entries", hex.EncodeToString(sum[:]))
+}
+
+func (d *publicPreKeyDirectory) objectStoreEntryPath(intakeRef string) string {
+	sum := sha256.Sum256([]byte(d.ref + "\x00" + intakeRef))
+	return filepath.Join(d.objectStoreEntriesDir(), hex.EncodeToString(sum[:])+".json")
+}
+
+func publicPreKeyDirectoryObjectChecksum(object publicPreKeyDirectoryObject) (string, error) {
+	object.Checksum = ""
+	raw, err := json.Marshal(object)
+	if err != nil {
+		return "", fmt.Errorf("checksum public directory object: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
 func (d *publicPreKeyDirectory) fileSnapshotLocked() publicPreKeyDirectoryFileSnapshotV1 {

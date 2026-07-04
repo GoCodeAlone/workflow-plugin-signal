@@ -26,6 +26,15 @@ modules:
       allow_file_backend: true
       default_ttl_seconds: 600
       max_entries: 8
+  - name: public_intake_object_directory
+    type: signal.public_prekey_directory
+    config:
+      directory_ref: public_intake_object
+      backend: object_store
+      storage_path: .wfctl/signal-public-prekeys/object-store
+      allow_object_store_backend: true
+      default_ttl_seconds: 600
+      max_entries: 8
 
 pipelines:
   public_prekey_publish_resolve:
@@ -95,6 +104,43 @@ pipelines:
         type: step.signal_public_prekey_resolve
         config:
           directory_ref: public_intake_file
+      - name: summary
+        type: step.set
+        config:
+          values:
+            publish_status: "{{ index .steps \"publish\" \"status\" }}"
+            resolve_status: "{{ index .steps \"resolve\" \"status\" }}"
+            bundle_sha256: "{{ index .steps \"resolve\" \"bundle_sha256\" }}"
+            identity_key_fingerprint: "{{ index .steps \"resolve\" \"identity_key_fingerprint\" }}"
+    on_error: stop
+  public_prekey_object_publish_resolve:
+    steps:
+      - name: publish_input
+        type: step.set
+        config:
+          values:
+            directory_ref: public_intake_object
+            intake_ref: "{{ .intake_ref }}"
+            identity_ref: host
+            audience_ref: "{{ .audience_ref }}"
+            allowed_purpose: support
+            requested_at_unix: 1783000000
+      - name: publish
+        type: step.signal_public_prekey_publish
+        config:
+          directory_ref: public_intake_object
+      - name: resolve_input
+        type: step.set
+        config:
+          values:
+            directory_ref: public_intake_object
+            intake_ref: "{{ .intake_ref }}"
+            audience_ref: "{{ .audience_ref }}"
+            requested_at_unix: 1783000060
+      - name: resolve
+        type: step.signal_public_prekey_resolve
+        config:
+          directory_ref: public_intake_object
       - name: summary
         type: step.set
         config:

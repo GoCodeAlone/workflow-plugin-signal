@@ -105,6 +105,16 @@ fixtures, and optionally sends an auth header by reading
 `auth_header_env` at call time and writing it to `auth_header_name`.
 `request_timeout_ms` defaults to 5000 and is capped at 60000.
 
+The `object_store` backend is a local object-store emulator for scenarios and
+host integration tests that need per-entry durable object semantics before a
+live cloud adapter is approved. It requires `allow_object_store_backend: true`
+and `storage_path`, writes one checksum-protected JSON object per intake ref
+under a hash-derived object key, reloads entries after restart, and rejects
+tampered objects before returning bundles. The backend is rejected under
+`policy_mode: production`; production deployments should use the host-managed
+HTTP backend or a future approved storage adapter with its own credential,
+audit, and abuse-control boundary.
+
 The HTTP backend calls `POST <endpoint_url>/entries` with `directory_ref`,
 `intake_ref`, and an `entry` object containing `bundle`, `public_metadata`,
 `bundle_sha256`, and `identity_key_fingerprint`. Resolves call
@@ -115,8 +125,8 @@ The HTTP backend calls `POST <endpoint_url>/entries` with `directory_ref`,
 fingerprints, validates refs and audience/expiry, rejects denied responses that
 carry a bundle, and reports non-2xx failures by status code only. This module
 does not contact the official Signal service, implement one-time pre-key
-depletion, package a browser SDK, provide sealed sender, or solve intake abuse
-controls.
+depletion, package a browser SDK, provide sealed sender, implement live cloud
+object storage, provide SQL backends, or solve intake abuse controls.
 
 `signal.envelope_store` keeps queued outbox and inbox payloads as Signal
 ciphertext plus redacted routing metadata. The memory backend is intended for
