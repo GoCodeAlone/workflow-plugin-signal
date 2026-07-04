@@ -10,6 +10,7 @@ import (
 	"github.com/GoCodeAlone/workflow/plugin/external/sdk"
 
 	contracts "github.com/GoCodeAlone/workflow-plugin-signal/internal/contracts"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const (
@@ -96,6 +97,131 @@ func TestSignalTrustObservePinExpectedRejectsMismatch(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "expected_mismatch") {
 		t.Fatalf("expected expected_mismatch error, got %v", err)
+	}
+}
+
+func TestSignalTrustResetRequiresReasonAndExistingTrust(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{StoreRef: "trust-main", Backend: "memory"})
+
+	_, err := ExecuteSignalTrustReset(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput]{
+		Config: &contracts.SignalTrustResetConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustResetInput("pair://missing", trustTestRemoteKey, "", ""),
+	})
+	if err == nil || !strings.Contains(err.Error(), "reason_ref") {
+		t.Fatalf("expected reason_ref error, got %v", err)
+	}
+
+	_, err = ExecuteSignalTrustReset(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput]{
+		Config: &contracts.SignalTrustResetConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustResetInput("pair://missing", trustTestRemoteKey, "approval://reset", ""),
+	})
+	if err == nil || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("expected missing trust error, got %v", err)
+	}
+}
+
+func TestSignalTrustResetRotatesTrustWithCASAndAudit(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	dir := t.TempDir()
+	auditPath := filepath.Join(dir, "trust.audit.jsonl")
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:       "trust-main",
+		Backend:        "local_file",
+		StoragePath:    filepath.Join(dir, "trust.json"),
+		AuditPath:      auditPath,
+		AllowLocalFile: true,
+	})
+
+	first := observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "trust_on_first_use")
+	firstRecordRef := first.Output.GetRecordRef()
+	_, err := ExecuteSignalTrustObserve(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustObserveConfig, *contracts.SignalTrustObserveInput]{
+		Config: &contracts.SignalTrustObserveConfig{StoreRef: "trust-main", Policy: "trust_on_first_use", Version: 1, Iterations: 5200},
+		Input:  trustObserveInput("pair://tenant/user-a/user-b", trustTestChangedRemote, "reason://changed"),
+	})
+	if err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("expected changed trust error before reset, got %v", err)
+	}
+
+	_, err = ExecuteSignalTrustReset(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput]{
+		Config: &contracts.SignalTrustResetConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustResetInput("pair://tenant/user-a/user-b", trustTestChangedRemote, "", firstRecordRef),
+	})
+	if err == nil || !strings.Contains(err.Error(), "reason_ref") {
+		t.Fatalf("expected reason_ref reset error, got %v", err)
+	}
+
+	_, err = ExecuteSignalTrustReset(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput]{
+		Config: &contracts.SignalTrustResetConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustResetInput("pair://tenant/user-a/user-b", trustTestChangedRemote, "approval://reset", "signal-trust://stale"),
+	})
+	if err == nil || !strings.Contains(err.Error(), "previous_record_ref") {
+		t.Fatalf("expected previous_record_ref CAS error, got %v", err)
+	}
+
+	reset, err := ExecuteSignalTrustReset(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput]{
+		Config: &contracts.SignalTrustResetConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustResetInput("pair://tenant/user-a/user-b", trustTestChangedRemote, "approval://reset", firstRecordRef),
+	})
+	if err != nil {
+		t.Fatalf("ExecuteSignalTrustReset: %v", err)
+	}
+	if reset.Output.GetStatus() != "reset" || !reset.Output.GetTrusted() || !reset.Output.GetRotated() {
+		t.Fatalf("reset status/trusted/rotated = %q/%v/%v", reset.Output.GetStatus(), reset.Output.GetTrusted(), reset.Output.GetRotated())
+	}
+	if reset.Output.GetPreviousRecordRef() != firstRecordRef {
+		t.Fatalf("previous_record_ref = %q, want %q", reset.Output.GetPreviousRecordRef(), firstRecordRef)
+	}
+	if reset.Output.GetRecordRef() == "" || reset.Output.GetRecordRef() == firstRecordRef {
+		t.Fatalf("record_ref did not rotate: first=%q reset=%q", firstRecordRef, reset.Output.GetRecordRef())
+	}
+	if reset.Output.GetReasonRef() != "approval://reset" {
+		t.Fatalf("reason_ref = %q", reset.Output.GetReasonRef())
+	}
+	if reset.Output.GetFingerprintSha256() == "" {
+		t.Fatal("fingerprint_sha256 is empty")
+	}
+	rendered := protojson.Format(reset.Output)
+	if strings.Contains(rendered, "display") || strings.Contains(rendered, "scannable") {
+		t.Fatalf("reset output exposed raw fingerprint fields: %s", rendered)
+	}
+
+	afterReset := observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestChangedRemote, "require_existing")
+	if afterReset.Output.GetRecordRef() != reset.Output.GetRecordRef() || afterReset.Output.GetStatus() != "trusted" {
+		t.Fatalf("new fingerprint observe = ref %q status %q, want reset ref %q trusted", afterReset.Output.GetRecordRef(), afterReset.Output.GetStatus(), reset.Output.GetRecordRef())
+	}
+	_, err = ExecuteSignalTrustObserve(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustObserveConfig, *contracts.SignalTrustObserveInput]{
+		Config: &contracts.SignalTrustObserveConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustObserveInput("pair://tenant/user-a/user-b", trustTestRemoteKey, "reason://old"),
+	})
+	if err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("expected old fingerprint to fail after reset, got %v", err)
+	}
+
+	raw, err := os.ReadFile(auditPath)
+	if err != nil {
+		t.Fatalf("read audit: %v", err)
+	}
+	var sawReset bool
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var entry struct {
+			Status            string `json:"status"`
+			ReasonRef         string `json:"reason_ref"`
+			RecordRef         string `json:"record_ref"`
+			PreviousRecordRef string `json:"previous_record_ref"`
+		}
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("decode audit line %q: %v", line, err)
+		}
+		if entry.Status == "reset" {
+			sawReset = true
+			if entry.ReasonRef != "approval://reset" || entry.RecordRef != reset.Output.GetRecordRef() || entry.PreviousRecordRef != firstRecordRef {
+				t.Fatalf("reset audit entry = %+v", entry)
+			}
+		}
+	}
+	if !sawReset {
+		t.Fatalf("missing reset audit entry in %s", raw)
 	}
 }
 
@@ -218,5 +344,17 @@ func trustObserveInput(trustRef, remoteKey, reasonRef string) *contracts.SignalT
 		RemoteId:  trustTestRemoteID,
 		RemoteKey: remoteKey,
 		ReasonRef: reasonRef,
+	}
+}
+
+func trustResetInput(trustRef, remoteKey, reasonRef, previousRecordRef string) *contracts.SignalTrustResetInput {
+	return &contracts.SignalTrustResetInput{
+		TrustRef:          trustRef,
+		LocalId:           trustTestLocalID,
+		LocalKey:          trustTestLocalKey,
+		RemoteId:          trustTestRemoteID,
+		RemoteKey:         remoteKey,
+		ReasonRef:         reasonRef,
+		PreviousRecordRef: previousRecordRef,
 	}
 }
