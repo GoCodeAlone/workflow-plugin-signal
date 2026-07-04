@@ -346,9 +346,12 @@ func (s *signalTrustStore) auditLocked(entry signalTrustAuditEntry) error {
 	if err != nil {
 		return fmt.Errorf("signal trust store: open audit: %w", err)
 	}
-	defer f.Close()
 	if _, err := f.Write(append(raw, '\n')); err != nil {
+		_ = f.Close()
 		return fmt.Errorf("signal trust store: write audit: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("signal trust store: close audit: %w", err)
 	}
 	return nil
 }
