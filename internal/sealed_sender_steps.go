@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -176,7 +177,10 @@ func ExecuteSignalSenderSealFanout(
 		if err != nil {
 			return nil, err
 		}
-		totalSize += size
+		totalSize, err = addUint32Checked(totalSize, size)
+		if err != nil {
+			return nil, fmt.Errorf("signal sender seal fanout: %w", err)
+		}
 		messages = append(messages, &contracts.SenderSealFanoutMessage{
 			RecipientRef:      recipient.GetRecipientRef(),
 			SealedMessage:     sealed,
@@ -308,6 +312,13 @@ func sealSenderEnvelope(operation string, local *signalIdentity, senderCert *sea
 		ContentHint:       hint.String(),
 		SealedMessage:     sealed,
 	}, uint32(len(sealed)), nil
+}
+
+func addUint32Checked(total, next uint32) (uint32, error) {
+	if uint64(total)+uint64(next) > math.MaxUint32 {
+		return 0, fmt.Errorf("sealed message total size exceeds uint32")
+	}
+	return total + next, nil
 }
 
 func senderUnsealDenied(message string) *sdk.TypedStepResult[*contracts.SenderUnsealOutput] {

@@ -3,6 +3,7 @@ package internal
 import (
 	"bytes"
 	"context"
+	"math"
 	"testing"
 
 	"github.com/GoCodeAlone/workflow/plugin/external/sdk"
@@ -372,6 +373,19 @@ func TestSignalSenderUnsealRejectsPrincipalTamperWrongRecipientAndWrongTrustRoot
 		},
 	}); err == nil {
 		t.Fatal("wrong trust root validated successfully")
+	}
+}
+
+func TestAddUint32CheckedRejectsOverflow(t *testing.T) {
+	got, err := addUint32Checked(math.MaxUint32-1, 1)
+	if err != nil {
+		t.Fatalf("add within limit: %v", err)
+	}
+	if got != math.MaxUint32 {
+		t.Fatalf("add within limit = %d, want %d", got, uint32(math.MaxUint32))
+	}
+	if _, err := addUint32Checked(math.MaxUint32, 1); err == nil {
+		t.Fatal("expected overflow error")
 	}
 }
 
