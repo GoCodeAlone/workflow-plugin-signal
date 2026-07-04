@@ -41,6 +41,7 @@ make install-local
 - `step.signal_fingerprint` - compute a Signal safety number and scannable fingerprint from serialized identity public keys.
 - `step.signal_fingerprint_assert` - compute a Signal safety number and fail closed unless expected display or scannable fingerprint evidence matches.
 - `step.signal_trust_observe` - compute a Signal safety number, record first observation under explicit TOFU policy, and fail closed on changed or missing trust evidence.
+- `step.signal_trust_reset` - replace a stored trust record after caller-approved key rotation, with reason refs and optional previous-record compare-and-set.
 - `step.signal_account_keys` - derive account entropy, SVR, backup, backup-id, and PIN hash keys.
 - `step.signal_username_artifact_prepare` - generate upstream-compatible username reservation hash artifacts and optional encrypted username-link payloads without creating username proofs.
 - `step.signal_username_link_create` - create an encrypted Signal username link payload.
@@ -104,22 +105,29 @@ expected evidence or mismatches fail the step before downstream encryption,
 fanout, queueing, or transport steps run. It does not persist trust-on-first-use
 state, contact the official Signal service, or replace application authz.
 
-`signal.trust_store` and `step.signal_trust_observe` add restart-safe
-application trust policy over the same safety-number/scannable fingerprint
-computation. A host supplies `trust_ref` from request, event, route, or CLI
-inputs; `trust_on_first_use` records the first observed fingerprint,
-`require_existing` accepts only an already recorded matching fingerprint, and
-`pin_expected` requires supplied display and/or scannable evidence before
-recording or accepting trust. Changed fingerprints fail closed and do not
-overwrite the stored record. The default backend is `memory` for conformance
-and composition tests. The `local_file` backend requires
+`signal.trust_store`, `step.signal_trust_observe`, and
+`step.signal_trust_reset` add restart-safe application trust policy over the
+same safety-number/scannable fingerprint computation. A host supplies
+`trust_ref` from request, event, route, or CLI inputs; `trust_on_first_use`
+records the first observed fingerprint, `require_existing` accepts only an
+already recorded matching fingerprint, and `pin_expected` requires supplied
+display and/or scannable evidence before recording or accepting trust. Changed
+fingerprints fail closed and do not overwrite the stored record. A caller can
+then use `step.signal_trust_reset` only with a non-empty `reason_ref` to bind
+the reset to app-side approval or audit. `previous_record_ref` is an optional
+compare-and-set guard that rejects stale approvals if the stored trust record
+has already changed. Reset outputs contain refs, status, rotation state, reason
+ref, and fingerprint hash only; they do not return raw display or scannable
+fingerprint evidence. The default backend is `memory` for conformance and
+composition tests. The `local_file` backend requires
 `allow_local_file: true`, writes a checksum-protected JSON snapshot atomically,
 reloads after restart, rejects corrupt snapshots, and appends JSONL audit rows
 for persistent trust decisions. `production_policy: true` rejects `local_file`
 unless `allow_production_local_file: true` is explicitly set by the host. This
 primitive stores public trust evidence and refs only; it does not store private
-keys or plaintext, contact the official Signal service, reset trust, rotate
-trust, link devices, or interact with the official Signal app.
+keys or plaintext, contact the official Signal service, link devices, register
+accounts, send or receive service messages, or interact with the official
+Signal app.
 
 `signal.public_prekey_directory` provides a public-intake directory for
 Workflow apps such as website contact forms, support intake, private reports,
@@ -226,6 +234,10 @@ publish/resolve contract against the same locally built external plugin.
 `testdata/pipelines/signal-sealed-sender.yaml` validates both single-recipient
 sealed sender and two-recipient sealed-sender fanout shape through the same
 external plugin boundary.
+`testdata/pipelines/signal-trust-reset.yaml` validates and executes a
+two-party trust-reset flow through `wfctl pipeline run`; callers provide
+tenant, sender, recipient, and message refs at runtime while the config supplies
+a local fixture identity pool.
 
 Official Signal service registration, linked-device, send, and receive steps
 support deterministic `libsignal-service-go/fake` clients and host-supplied

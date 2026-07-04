@@ -421,6 +421,28 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.PublicPreKeyResolveOutput",
       "type": "step.signal_public_prekey_resolve"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SignalTrustStoreConfig",
+      "kind": "module",
+      "mode": "strict",
+      "type": "signal.trust_store"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SignalTrustObserveConfig",
+      "input": "workflow.plugins.signal.v1.SignalTrustObserveInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SignalTrustObserveOutput",
+      "type": "step.signal_trust_observe"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SignalTrustResetConfig",
+      "input": "workflow.plugins.signal.v1.SignalTrustResetInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SignalTrustResetOutput",
+      "type": "step.signal_trust_reset"
     }
   ],
   "version": "v1"

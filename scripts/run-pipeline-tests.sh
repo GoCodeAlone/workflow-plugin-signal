@@ -15,7 +15,7 @@ find_workflow_repo() {
     return 1
   fi
   local candidate
-  for candidate in "$ROOT/../workflow" "$ROOT/../../../workflow"; do
+  for candidate in "$ROOT/../workflow" "$ROOT/../../workflow" "$ROOT/../../../workflow"; do
     if [[ -d "$candidate" ]]; then
       printf '%s\n' "$candidate"
       return 0
@@ -25,7 +25,9 @@ find_workflow_repo() {
 }
 
 if [[ -z "$WFCTL" ]]; then
-  if WORKFLOW_REPO="$(find_workflow_repo)"; then
+  if command -v wfctl >/dev/null 2>&1 && wfctl pipeline run --help 2>&1 | grep -q -- "-plugin-dir"; then
+    WFCTL="$(command -v wfctl)"
+  elif WORKFLOW_REPO="$(find_workflow_repo)"; then
     mkdir -p "$ROOT/.wfctl/bin"
     (cd "$WORKFLOW_REPO" && GOWORK=off go build -o "$ROOT/.wfctl/bin/wfctl" ./cmd/wfctl)
     WFCTL="$ROOT/.wfctl/bin/wfctl"
@@ -51,3 +53,14 @@ WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$RO
 WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-service-dryrun.yaml"
 WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-public-prekeys.yaml"
 WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-sealed-sender.yaml"
+WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-trust-reset.yaml"
+if "$WFCTL" pipeline run --help 2>&1 | grep -q -- "-plugin-dir"; then
+  WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" pipeline run \
+    -c "$ROOT/testdata/pipelines/signal-trust-reset.yaml" \
+    -p trust_reset \
+    --plugin-dir "$PLUGIN_DIR" \
+    -input '{"tenant":"tenant-a","sender":"caller-a","recipient":"caller-b","message_ref":"trust-reset-1"}' \
+    -verbose
+else
+  echo "Skipping signal-trust-reset execution: wfctl pipeline run lacks --plugin-dir support"
+fi
