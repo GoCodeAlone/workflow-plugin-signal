@@ -131,8 +131,9 @@ func TestServiceTestStepsUseDeterministicFakeAndRefsOnly(t *testing.T) {
 	username, err := ExecuteSignalServiceTestUsernameReserve(ctx, sdk.TypedStepRequest[*contracts.ServiceTestUsernameReserveConfig, *contracts.ServiceTestUsernameReserveInput]{
 		Config: &contracts.ServiceTestUsernameReserveConfig{AccountRef: "account-a"},
 		Input: &contracts.ServiceTestUsernameReserveInput{
-			IdempotencyKey: "idem-username-1",
-			Username:       "alice.2",
+			IdempotencyKey:    "idem-username-1",
+			Username:          "alice.2",
+			UsernameHashHexes: []string{"9cdd889c3ae89a345c5ebfce990212485ec43974a67a26ee30bc4efb67049c7a"},
 		},
 	})
 	if err != nil {
@@ -143,6 +144,26 @@ func TestServiceTestStepsUseDeterministicFakeAndRefsOnly(t *testing.T) {
 	}
 	if username.Output.GetRequestId() != "idem-username-1" {
 		t.Fatalf("username reserve request id = %q", username.Output.GetRequestId())
+	}
+	if username.Output.GetReservedUsernameHashHex() != "9cdd889c3ae89a345c5ebfce990212485ec43974a67a26ee30bc4efb67049c7a" {
+		t.Fatalf("username reserve hash = %q", username.Output.GetReservedUsernameHashHex())
+	}
+	if username.Output.GetUsernameHashCount() != 1 {
+		t.Fatalf("username hash count = %d, want 1", username.Output.GetUsernameHashCount())
+	}
+	usernameReplay, err := ExecuteSignalServiceTestUsernameReserve(ctx, sdk.TypedStepRequest[*contracts.ServiceTestUsernameReserveConfig, *contracts.ServiceTestUsernameReserveInput]{
+		Config: &contracts.ServiceTestUsernameReserveConfig{AccountRef: "account-a"},
+		Input: &contracts.ServiceTestUsernameReserveInput{
+			IdempotencyKey:    "idem-username-1",
+			Username:          "bob.2",
+			UsernameHashHexes: []string{"9cdd889c3ae89a345c5ebfce990212485ec43974a67a26ee30bc4efb67049c7a"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("username reserve hash-path replay with changed plaintext username: %v", err)
+	}
+	if usernameReplay.Output.GetRequestId() != username.Output.GetRequestId() {
+		t.Fatalf("username replay request id = %q, want %q", usernameReplay.Output.GetRequestId(), username.Output.GetRequestId())
 	}
 
 	upload, err := ExecuteSignalServiceTestBackupUpload(ctx, sdk.TypedStepRequest[*contracts.ServiceTestBackupUploadConfig, *contracts.ServiceTestBackupUploadInput]{

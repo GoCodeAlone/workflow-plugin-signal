@@ -3,8 +3,8 @@ module github.com/GoCodeAlone/workflow-plugin-signal
 go 1.26.4
 
 require (
-	github.com/GoCodeAlone/libsignal-go v0.3.0
-	github.com/GoCodeAlone/libsignal-service-go v0.6.0
+	github.com/GoCodeAlone/libsignal-go v0.7.0
+	github.com/GoCodeAlone/libsignal-service-go v0.7.0
 	github.com/GoCodeAlone/workflow v0.83.1
 	google.golang.org/protobuf v1.36.12-0.20260120151049-f2248ac996af
 )
@@ -22,6 +22,7 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/golobby/cast v1.3.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/gtank/ristretto255 v0.2.0 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/yamux v0.1.2 // indirect
 	github.com/json-iterator/go v1.1.13-0.20220915233716-71ac16282d12 // indirect

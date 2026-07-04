@@ -183,6 +183,73 @@ func TestExecuteSignalUsernameLinkRoundTrip(t *testing.T) {
 	}
 }
 
+func TestExecuteSignalUsernameArtifactPrepareExactUsername(t *testing.T) {
+	entropy := mustHex(t, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	got, err := ExecuteSignalUsernameArtifactPrepare(context.Background(), sdk.TypedStepRequest[*contracts.UsernameArtifactPrepareConfig, *contracts.UsernameArtifactPrepareInput]{
+		Config: &contracts.UsernameArtifactPrepareConfig{},
+		Input: &contracts.UsernameArtifactPrepareInput{
+			Username:    "test_username.42",
+			IncludeLink: true,
+			LinkEntropy: entropy,
+		},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteSignalUsernameArtifactPrepare: %v", err)
+	}
+	if got.Output.GetUsername() != "test_username.42" {
+		t.Fatalf("username = %q", got.Output.GetUsername())
+	}
+	if got.Output.GetUsernameHashHex() != "9cdd889c3ae89a345c5ebfce990212485ec43974a67a26ee30bc4efb67049c7a" {
+		t.Fatalf("username hash hex = %q", got.Output.GetUsernameHashHex())
+	}
+	if !bytes.Equal(got.Output.GetUsernameHash(), mustHex(t, "9cdd889c3ae89a345c5ebfce990212485ec43974a67a26ee30bc4efb67049c7a")) {
+		t.Fatalf("username hash bytes = %x", got.Output.GetUsernameHash())
+	}
+	if got.Output.GetAlgorithm() != "signal-username-ristretto-v1" || got.Output.GetUpstreamTag() != "v0.96.4" {
+		t.Fatalf("algorithm/upstream = %q/%q", got.Output.GetAlgorithm(), got.Output.GetUpstreamTag())
+	}
+	if got.Output.GetProofStatus() != "deferred" || !got.Output.GetProofRequiredForConfirm() {
+		t.Fatalf("proof fields = %q/%v", got.Output.GetProofStatus(), got.Output.GetProofRequiredForConfirm())
+	}
+	if !bytes.Equal(got.Output.GetLinkEntropy(), entropy) || len(got.Output.GetEncryptedUsername()) == 0 || len(got.Output.GetLinkBuffer()) == 0 {
+		t.Fatalf("link artifacts missing: entropy=%x encrypted=%d buffer=%d", got.Output.GetLinkEntropy(), len(got.Output.GetEncryptedUsername()), len(got.Output.GetLinkBuffer()))
+	}
+	decrypted, err := ExecuteSignalUsernameLinkDecrypt(context.Background(), sdk.TypedStepRequest[*contracts.UsernameLinkDecryptConfig, *contracts.UsernameLinkDecryptInput]{
+		Config: &contracts.UsernameLinkDecryptConfig{},
+		Input:  &contracts.UsernameLinkDecryptInput{LinkBuffer: got.Output.GetLinkBuffer()},
+	})
+	if err != nil {
+		t.Fatalf("decrypt artifact link: %v", err)
+	}
+	if decrypted.Output.GetUsername() != "test_username.42" {
+		t.Fatalf("decrypted username = %q", decrypted.Output.GetUsername())
+	}
+}
+
+func TestExecuteSignalUsernameArtifactPrepareCandidates(t *testing.T) {
+	got, err := ExecuteSignalUsernameArtifactPrepare(context.Background(), sdk.TypedStepRequest[*contracts.UsernameArtifactPrepareConfig, *contracts.UsernameArtifactPrepareInput]{
+		Config: &contracts.UsernameArtifactPrepareConfig{},
+		Input: &contracts.UsernameArtifactPrepareInput{
+			CandidateNickname: "_SiGNA1",
+			CandidateCount:    3,
+		},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteSignalUsernameArtifactPrepare candidates: %v", err)
+	}
+	if got.Output.GetUsername() != "" || len(got.Output.GetUsernameHash()) != 0 || got.Output.GetUsernameHashHex() != "" {
+		t.Fatalf("exact username fields should be empty for candidate-only output: %#v", got.Output)
+	}
+	if got, want := len(got.Output.GetCandidates()), 3; got != want {
+		t.Fatalf("candidates = %d, want %d", got, want)
+	}
+	for _, candidate := range got.Output.GetCandidates() {
+		if candidate.GetUsername() == "" || len(candidate.GetUsernameHash()) != 32 || len(candidate.GetUsernameHashHex()) != 64 {
+			t.Fatalf("invalid candidate artifact: %#v", candidate)
+		}
+	}
+}
+
 func mustHex(t *testing.T, s string) []byte {
 	t.Helper()
 	raw, err := hex.DecodeString(s)

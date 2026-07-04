@@ -62,6 +62,7 @@ var signalStepTypes = []string{
 	"step.signal_fingerprint_assert",
 	"step.signal_trust_observe",
 	"step.signal_account_keys",
+	"step.signal_username_artifact_prepare",
 	"step.signal_username_link_create",
 	"step.signal_username_link_decrypt",
 	"step.signal_service_contract_check",
@@ -277,6 +278,14 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			&contracts.AccountKeysConfig{},
 			&contracts.AccountKeysInput{},
 			ExecuteSignalAccountKeys,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_username_artifact_prepare":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.UsernameArtifactPrepareConfig{},
+			&contracts.UsernameArtifactPrepareInput{},
+			ExecuteSignalUsernameArtifactPrepare,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_username_link_create":
@@ -614,6 +623,7 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_fingerprint_assert", pkg+"SignalFingerprintAssertConfig", pkg+"SignalFingerprintAssertInput", pkg+"SignalFingerprintAssertOutput"),
 			stepContract("step.signal_trust_observe", pkg+"SignalTrustObserveConfig", pkg+"SignalTrustObserveInput", pkg+"SignalTrustObserveOutput"),
 			stepContract("step.signal_account_keys", pkg+"AccountKeysConfig", pkg+"AccountKeysInput", pkg+"AccountKeysOutput"),
+			stepContract("step.signal_username_artifact_prepare", pkg+"UsernameArtifactPrepareConfig", pkg+"UsernameArtifactPrepareInput", pkg+"UsernameArtifactPrepareOutput"),
 			stepContract("step.signal_username_link_create", pkg+"UsernameLinkCreateConfig", pkg+"UsernameLinkCreateInput", pkg+"UsernameLinkCreateOutput"),
 			stepContract("step.signal_username_link_decrypt", pkg+"UsernameLinkDecryptConfig", pkg+"UsernameLinkDecryptInput", pkg+"UsernameLinkDecryptOutput"),
 			stepContract("step.signal_service_contract_check", pkg+"ServiceContractCheckConfig", pkg+"ServiceContractCheckInput", pkg+"ServiceContractCheckOutput"),

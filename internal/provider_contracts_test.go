@@ -56,6 +56,7 @@ func TestSignalProviderDeclaresStrictPhaseOneContracts(t *testing.T) {
 		"step.signal_fingerprint_assert",
 		"step.signal_trust_observe",
 		"step.signal_account_keys",
+		"step.signal_username_artifact_prepare",
 		"step.signal_username_link_create",
 		"step.signal_username_link_decrypt",
 		"step.signal_service_contract_check",
@@ -159,6 +160,7 @@ func TestSignalProviderDeclaresStrictPhaseOneContracts(t *testing.T) {
 		"step:step.signal_fingerprint_assert",
 		"step:step.signal_trust_observe",
 		"step:step.signal_account_keys",
+		"step:step.signal_username_artifact_prepare",
 		"step:step.signal_username_link_create",
 		"step:step.signal_username_link_decrypt",
 		"step:step.signal_service_contract_check",
@@ -361,8 +363,8 @@ func TestLibsignalServiceGoPinnedForOperationAdapters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read go.mod: %v", err)
 	}
-	if !strings.Contains(string(raw), "github.com/GoCodeAlone/libsignal-service-go v0.6.0") {
-		t.Fatalf("go.mod does not pin libsignal-service-go v0.6.0:\n%s", raw)
+	if !strings.Contains(string(raw), "github.com/GoCodeAlone/libsignal-service-go v0.7.0") {
+		t.Fatalf("go.mod does not pin libsignal-service-go v0.7.0:\n%s", raw)
 	}
 }
 
