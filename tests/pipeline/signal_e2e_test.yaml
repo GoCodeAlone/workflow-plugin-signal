@@ -61,6 +61,10 @@ yaml: |
   pipelines:
     signal-e2e:
       steps:
+        - name: prepare_alice
+          type: step.signal_session_prepare
+          config:
+            identity_ref: alice
         - name: prepare_bob
           type: step.signal_session_prepare
           config:
@@ -86,6 +90,34 @@ yaml: |
                 kyber_pre_key: "{{ index .steps \"prepare_bob\" \"bundle\" \"kyber_pre_key\" }}"
                 kyber_pre_key_signature: "{{ index .steps \"prepare_bob\" \"bundle\" \"kyber_pre_key_signature\" }}"
                 identity_key: "{{ index .steps \"prepare_bob\" \"bundle\" \"identity_key\" }}"
+        - name: fingerprint_input
+          type: step.set
+          config:
+            values:
+              local_id: alice@example.test
+              local_key: "{{ index .steps \"prepare_alice\" \"bundle\" \"identity_key\" }}"
+              remote_id: bob@example.test
+              remote_key: "{{ index .steps \"prepare_bob\" \"bundle\" \"identity_key\" }}"
+        - name: fingerprint
+          type: step.signal_fingerprint
+          config:
+            version: 1
+            iterations: 5200
+        - name: trust_input
+          type: step.set
+          config:
+            values:
+              local_id: alice@example.test
+              local_key: "{{ index .steps \"prepare_alice\" \"bundle\" \"identity_key\" }}"
+              remote_id: bob@example.test
+              remote_key: "{{ index .steps \"prepare_bob\" \"bundle\" \"identity_key\" }}"
+              expected_display: "{{ index .steps \"fingerprint\" \"display\" }}"
+              expected_scannable_hex: "{{ index .steps \"fingerprint\" \"scannable_hex\" }}"
+        - name: trust_gate
+          type: step.signal_fingerprint_assert
+          config:
+            version: 1
+            iterations: 5200
         - name: encrypt
           type: step.signal_encrypt
           config:
@@ -178,7 +210,7 @@ yaml: |
           config:
             values:
               sender_certificate: "{{ index .steps \"issue_fanout_certificate\" \"sender_certificate\" }}"
-              group_id: "workflow-group://{{ .group }}"
+              group_id: "{{ .group_id_b64 }}"
               recipients:
                 - recipient_ref: "principal://{{ .recipient_one }}"
                   recipient_identity_key: "{{ index .steps \"prepare_recipient_one\" \"bundle\" \"identity_key\" }}"
@@ -487,6 +519,11 @@ tests:
     assertions:
       - step: prepare_bob
         executed: true
+      - step: trust_gate
+        output:
+          verified: true
+          matched_display: true
+          matched_scannable: true
       - step: encrypt
         executed: true
       - step: decrypt
@@ -501,19 +538,20 @@ tests:
         recipient_one: user-b
         recipient_two: user-c
         group: private-room-1
+        group_id_b64: d29ya2Zsb3ctZ3JvdXA6Ly9wcml2YXRlLXJvb20tMQ==
     assertions:
       - step: fanout
         output:
           message_count: 2
       - step: unseal_recipient_one
         output:
-          group_id: workflow-group://private-room-1
+          group_id: d29ya2Zsb3ctZ3JvdXA6Ly9wcml2YXRlLXJvb20tMQ==
       - step: decrypt_recipient_one
         output:
           plaintext: ZmFub3V0IHNlYWxlZCBzZW5kZXIgbWVzc2FnZQ==
       - step: unseal_recipient_two
         output:
-          group_id: workflow-group://private-room-1
+          group_id: d29ya2Zsb3ctZ3JvdXA6Ly9wcml2YXRlLXJvb20tMQ==
       - step: decrypt_recipient_two
         output:
           plaintext: ZmFub3V0IHNlYWxlZCBzZW5kZXIgbWVzc2FnZQ==

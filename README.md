@@ -39,6 +39,7 @@ make install-local
 - `step.signal_blob_encrypt` - encrypt blob bytes with a random content key and Signal-encrypt the blob manifest/key material to a recipient.
 - `step.signal_blob_decrypt` - decrypt a Signal-encrypted blob manifest, verify ciphertext and digest metadata, and release plaintext only with custody and authorization refs.
 - `step.signal_fingerprint` - compute a Signal safety number and scannable fingerprint from serialized identity public keys.
+- `step.signal_fingerprint_assert` - compute a Signal safety number and fail closed unless expected display or scannable fingerprint evidence matches.
 - `step.signal_account_keys` - derive account entropy, SVR, backup, backup-id, and PIN hash keys.
 - `step.signal_username_link_create` - create an encrypted Signal username link payload.
 - `step.signal_username_link_decrypt` - decrypt an encrypted Signal username link payload.
@@ -90,6 +91,15 @@ The built-in identity store remains in-memory for application composition and
 conformance testing. Production deployments should bind identities to
 `signal.key_custody` and host-managed persistence before relying on restart
 survival.
+
+`step.signal_fingerprint_assert` is a stateless trust gate for Workflow
+pipelines. It reuses the Signal safety-number computation from
+`step.signal_fingerprint`, accepts expected display and/or scannable evidence
+from config or input, normalizes display grouping and scannable hex casing, and
+returns `verified: true` only when every supplied expected value matches. Missing
+expected evidence or mismatches fail the step before downstream encryption,
+fanout, queueing, or transport steps run. It does not persist trust-on-first-use
+state, contact the official Signal service, or replace application authz.
 
 `signal.public_prekey_directory` provides a public-intake directory for
 Workflow apps such as website contact forms, support intake, private reports,

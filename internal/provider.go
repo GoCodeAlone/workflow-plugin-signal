@@ -58,6 +58,7 @@ var signalStepTypes = []string{
 	"step.signal_sender_seal_fanout",
 	"step.signal_sender_unseal",
 	"step.signal_fingerprint",
+	"step.signal_fingerprint_assert",
 	"step.signal_account_keys",
 	"step.signal_username_link_create",
 	"step.signal_username_link_decrypt",
@@ -245,6 +246,14 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			&contracts.SignalFingerprintConfig{},
 			&contracts.SignalFingerprintInput{},
 			ExecuteSignalFingerprint,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_fingerprint_assert":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.SignalFingerprintAssertConfig{},
+			&contracts.SignalFingerprintAssertInput{},
+			ExecuteSignalFingerprintAssert,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_account_keys":
@@ -586,6 +595,7 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_sender_seal_fanout", pkg+"SenderSealFanoutConfig", pkg+"SenderSealFanoutInput", pkg+"SenderSealFanoutOutput"),
 			stepContract("step.signal_sender_unseal", pkg+"SenderUnsealConfig", pkg+"SenderUnsealInput", pkg+"SenderUnsealOutput"),
 			stepContract("step.signal_fingerprint", pkg+"SignalFingerprintConfig", pkg+"SignalFingerprintInput", pkg+"SignalFingerprintOutput"),
+			stepContract("step.signal_fingerprint_assert", pkg+"SignalFingerprintAssertConfig", pkg+"SignalFingerprintAssertInput", pkg+"SignalFingerprintAssertOutput"),
 			stepContract("step.signal_account_keys", pkg+"AccountKeysConfig", pkg+"AccountKeysInput", pkg+"AccountKeysOutput"),
 			stepContract("step.signal_username_link_create", pkg+"UsernameLinkCreateConfig", pkg+"UsernameLinkCreateInput", pkg+"UsernameLinkCreateOutput"),
 			stepContract("step.signal_username_link_decrypt", pkg+"UsernameLinkDecryptConfig", pkg+"UsernameLinkDecryptInput", pkg+"UsernameLinkDecryptOutput"),
