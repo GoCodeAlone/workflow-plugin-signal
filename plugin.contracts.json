@@ -119,6 +119,14 @@
       "type": "step.signal_sender_seal"
     },
     {
+      "config": "workflow.plugins.signal.v1.SenderSealFanoutConfig",
+      "input": "workflow.plugins.signal.v1.SenderSealFanoutInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SenderSealFanoutOutput",
+      "type": "step.signal_sender_seal_fanout"
+    },
+    {
       "config": "workflow.plugins.signal.v1.SenderUnsealConfig",
       "input": "workflow.plugins.signal.v1.SenderUnsealInput",
       "kind": "step",

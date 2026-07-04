@@ -93,53 +93,102 @@ func ExecuteSignalSenderSeal(
 	if envelope == nil {
 		return nil, fmt.Errorf("signal sender seal: envelope is required")
 	}
-	senderCert, err := sealedsender.DeserializeSenderCertificate(req.Input.GetSenderCertificate())
+	senderCert, err := validateSenderCertificate("signal sender seal", req.Input.GetSenderCertificate(), local)
 	if err != nil {
-		return nil, fmt.Errorf("signal sender seal: sender_certificate: %w", err)
+		return nil, err
 	}
-	if !senderCert.Key().Equal(local.identity.PublicKey) {
-		return nil, fmt.Errorf("signal sender seal: sender certificate does not match identity_ref")
-	}
-	recipientIdentity, err := decodePublicKey(req.Input.GetRecipientIdentityKey())
-	if err != nil {
-		return nil, fmt.Errorf("signal sender seal: recipient_identity_key: %w", err)
-	}
-	msgType, err := sealedSenderMessageType(envelope.GetMessageType())
-	if err != nil {
-		return nil, fmt.Errorf("signal sender seal: %w", err)
-	}
-	hint, err := sealedSenderContentHint(firstNonEmpty(req.Input.GetContentHint(), req.Config.GetContentHint()))
-	if err != nil {
-		return nil, fmt.Errorf("signal sender seal: %w", err)
-	}
-	version := firstNonEmpty(req.Input.GetVersion(), req.Config.GetVersion(), "v1")
-	if version != "v1" && version != "1" {
-		return nil, fmt.Errorf("signal sender seal: unsupported version %q", version)
-	}
-	usmc, err := sealedsender.NewUnidentifiedSenderMessageContent(
-		msgType,
+	sealed, size, err := sealSenderEnvelope(
+		"signal sender seal",
+		local,
 		senderCert,
-		envelope.GetCiphertext(),
-		hint,
+		envelope,
+		req.Input.GetRecipientIdentityKey(),
+		firstNonEmpty(req.Input.GetVersion(), req.Config.GetVersion(), "v1"),
+		firstNonEmpty(req.Input.GetContentHint(), req.Config.GetContentHint()),
 		req.Input.GetGroupId(),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("signal sender seal: usmc: %w", err)
-	}
-	sealed, err := sealedsender.SealV1(usmc, local.identity, recipientIdentity, rand.Reader)
-	if err != nil {
-		return nil, fmt.Errorf("signal sender seal: seal v1: %w", err)
+		return nil, err
 	}
 	return &sdk.TypedStepResult[*contracts.SenderSealOutput]{
 		Output: &contracts.SenderSealOutput{
-			SealedMessage: &contracts.SealedSenderMessage{
-				RecipientId:       envelope.GetRecipientId(),
-				RecipientDeviceId: envelope.GetRecipientDeviceId(),
-				Version:           "v1",
-				ContentHint:       hint.String(),
-				SealedMessage:     sealed,
-			},
-			SealedMessageSize: uint32(len(sealed)),
+			SealedMessage:     sealed,
+			SealedMessageSize: size,
+		},
+	}, nil
+}
+
+func ExecuteSignalSenderSealFanout(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.SenderSealFanoutConfig, *contracts.SenderSealFanoutInput],
+) (*sdk.TypedStepResult[*contracts.SenderSealFanoutOutput], error) {
+	if req.Input == nil {
+		return nil, fmt.Errorf("signal sender seal fanout: missing input")
+	}
+	local, err := lookupSignalIdentity(firstNonEmpty(req.Input.GetIdentityRef(), req.Config.GetIdentityRef()))
+	if err != nil {
+		return nil, fmt.Errorf("signal sender seal fanout: %w", err)
+	}
+	senderCert, err := validateSenderCertificate("signal sender seal fanout", req.Input.GetSenderCertificate(), local)
+	if err != nil {
+		return nil, err
+	}
+	recipients := req.Input.GetRecipients()
+	if len(recipients) < 2 {
+		return nil, fmt.Errorf("signal sender seal fanout: at least two recipients are required")
+	}
+	version := firstNonEmpty(req.Input.GetVersion(), req.Config.GetVersion(), "v1")
+	contentHint := firstNonEmpty(req.Input.GetContentHint(), req.Config.GetContentHint())
+	seen := make(map[string]struct{}, len(recipients))
+	for i, recipient := range recipients {
+		if recipient == nil {
+			return nil, fmt.Errorf("signal sender seal fanout: recipient[%d] is required", i)
+		}
+		ref := recipient.GetRecipientRef()
+		if ref == "" {
+			return nil, fmt.Errorf("signal sender seal fanout: recipient[%d].recipient_ref is required", i)
+		}
+		if _, ok := seen[ref]; ok {
+			return nil, fmt.Errorf("signal sender seal fanout: duplicate recipient_ref %q", ref)
+		}
+		seen[ref] = struct{}{}
+		if recipient.GetEnvelope() == nil {
+			return nil, fmt.Errorf("signal sender seal fanout: recipient[%d].envelope is required", i)
+		}
+		if _, _, err := validateSenderSealEnvelope(recipient.GetEnvelope(), recipient.GetRecipientIdentityKey(), version, contentHint); err != nil {
+			return nil, fmt.Errorf("signal sender seal fanout: recipient[%d]: %w", i, err)
+		}
+	}
+
+	messages := make([]*contracts.SenderSealFanoutMessage, 0, len(recipients))
+	var totalSize uint32
+	for i, recipient := range recipients {
+		sealed, size, err := sealSenderEnvelope(
+			"signal sender seal fanout",
+			local,
+			senderCert,
+			recipient.GetEnvelope(),
+			recipient.GetRecipientIdentityKey(),
+			version,
+			contentHint,
+			req.Input.GetGroupId(),
+		)
+		if err != nil {
+			return nil, err
+		}
+		totalSize += size
+		messages = append(messages, &contracts.SenderSealFanoutMessage{
+			RecipientRef:      recipient.GetRecipientRef(),
+			SealedMessage:     sealed,
+			SealedMessageSize: size,
+			RecipientIndex:    uint32(i),
+		})
+	}
+	return &sdk.TypedStepResult[*contracts.SenderSealFanoutOutput]{
+		Output: &contracts.SenderSealFanoutOutput{
+			Messages:               messages,
+			MessageCount:           uint32(len(messages)),
+			SealedMessageTotalSize: totalSize,
 		},
 	}, nil
 }
@@ -198,6 +247,67 @@ func ExecuteSignalSenderUnseal(
 			SenderCertificate: sender.Serialized(),
 		},
 	}, nil
+}
+
+func validateSenderCertificate(operation string, raw []byte, local *signalIdentity) (*sealedsender.SenderCertificate, error) {
+	senderCert, err := sealedsender.DeserializeSenderCertificate(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: sender_certificate: %w", operation, err)
+	}
+	if !senderCert.Key().Equal(local.identity.PublicKey) {
+		return nil, fmt.Errorf("%s: sender certificate does not match identity_ref", operation)
+	}
+	return senderCert, nil
+}
+
+func validateSenderSealEnvelope(envelope *contracts.SignalEnvelope, recipientIdentityKey, version, contentHint string) (curve.PublicKey, sealedsender.ContentHint, error) {
+	recipientIdentity, err := decodePublicKey(recipientIdentityKey)
+	if err != nil {
+		return curve.PublicKey{}, 0, fmt.Errorf("recipient_identity_key: %w", err)
+	}
+	if _, err := sealedSenderMessageType(envelope.GetMessageType()); err != nil {
+		return curve.PublicKey{}, 0, err
+	}
+	hint, err := sealedSenderContentHint(contentHint)
+	if err != nil {
+		return curve.PublicKey{}, 0, err
+	}
+	if version != "v1" && version != "1" {
+		return curve.PublicKey{}, 0, fmt.Errorf("unsupported version %q", version)
+	}
+	return recipientIdentity, hint, nil
+}
+
+func sealSenderEnvelope(operation string, local *signalIdentity, senderCert *sealedsender.SenderCertificate, envelope *contracts.SignalEnvelope, recipientIdentityKey, version, contentHint string, groupID []byte) (*contracts.SealedSenderMessage, uint32, error) {
+	recipientIdentity, hint, err := validateSenderSealEnvelope(envelope, recipientIdentityKey, version, contentHint)
+	if err != nil {
+		return nil, 0, fmt.Errorf("%s: %w", operation, err)
+	}
+	msgType, err := sealedSenderMessageType(envelope.GetMessageType())
+	if err != nil {
+		return nil, 0, fmt.Errorf("%s: %w", operation, err)
+	}
+	usmc, err := sealedsender.NewUnidentifiedSenderMessageContent(
+		msgType,
+		senderCert,
+		envelope.GetCiphertext(),
+		hint,
+		groupID,
+	)
+	if err != nil {
+		return nil, 0, fmt.Errorf("%s: usmc: %w", operation, err)
+	}
+	sealed, err := sealedsender.SealV1(usmc, local.identity, recipientIdentity, rand.Reader)
+	if err != nil {
+		return nil, 0, fmt.Errorf("%s: seal v1: %w", operation, err)
+	}
+	return &contracts.SealedSenderMessage{
+		RecipientId:       envelope.GetRecipientId(),
+		RecipientDeviceId: envelope.GetRecipientDeviceId(),
+		Version:           "v1",
+		ContentHint:       hint.String(),
+		SealedMessage:     sealed,
+	}, uint32(len(sealed)), nil
 }
 
 func senderUnsealDenied(message string) *sdk.TypedStepResult[*contracts.SenderUnsealOutput] {

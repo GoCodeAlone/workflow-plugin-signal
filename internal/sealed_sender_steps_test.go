@@ -83,6 +83,201 @@ func TestSignalSenderSealUnsealHidesSenderUntilRecipientOpens(t *testing.T) {
 	}
 }
 
+func TestSignalSenderSealFanoutSealsForMultipleRecipients(t *testing.T) {
+	resetIdentityStoresForTest()
+	ctx := context.Background()
+	fixture := prepareSealedSenderFanoutFixture(t, ctx)
+
+	cert, err := ExecuteSignalSenderCertificateIssue(ctx, sdk.TypedStepRequest[*contracts.SenderCertificateIssueConfig, *contracts.SenderCertificateIssueInput]{
+		Config: &contracts.SenderCertificateIssueConfig{IdentityRef: "alice", TtlSeconds: 3600},
+		Input:  &contracts.SenderCertificateIssueInput{},
+	})
+	if err != nil {
+		t.Fatalf("issue sender certificate: %v", err)
+	}
+	groupID := []byte("group://incident-room/42")
+	fanout, err := ExecuteSignalSenderSealFanout(ctx, sdk.TypedStepRequest[*contracts.SenderSealFanoutConfig, *contracts.SenderSealFanoutInput]{
+		Config: &contracts.SenderSealFanoutConfig{IdentityRef: "alice", ContentHint: "resendable"},
+		Input: &contracts.SenderSealFanoutInput{
+			SenderCertificate: cert.Output.GetSenderCertificate(),
+			GroupId:           groupID,
+			Recipients: []*contracts.SenderFanoutRecipient{
+				{
+					RecipientRef:         "principal://bob",
+					Envelope:             fixture.bobEnvelope,
+					RecipientIdentityKey: fixture.bobBundle.GetIdentityKey(),
+				},
+				{
+					RecipientRef:         "principal://carol",
+					Envelope:             fixture.carolEnvelope,
+					RecipientIdentityKey: fixture.carolBundle.GetIdentityKey(),
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("fanout seal: %v", err)
+	}
+	if fanout.Output.GetMessageCount() != 2 {
+		t.Fatalf("message count = %d, want 2", fanout.Output.GetMessageCount())
+	}
+	if len(fanout.Output.GetMessages()) != 2 {
+		t.Fatalf("messages len = %d, want 2", len(fanout.Output.GetMessages()))
+	}
+	if fanout.Output.GetSealedMessageTotalSize() == 0 {
+		t.Fatal("sealed total size is zero")
+	}
+	if fanout.Output.GetMessages()[0].GetRecipientRef() != "principal://bob" {
+		t.Fatalf("first recipient ref = %q", fanout.Output.GetMessages()[0].GetRecipientRef())
+	}
+	if fanout.Output.GetMessages()[1].GetRecipientRef() != "principal://carol" {
+		t.Fatalf("second recipient ref = %q", fanout.Output.GetMessages()[1].GetRecipientRef())
+	}
+
+	for _, tc := range []struct {
+		identityRef string
+		principal   string
+		message     *contracts.SenderSealFanoutMessage
+		plaintext   []byte
+	}{
+		{"bob", "principal://bob", fanout.Output.GetMessages()[0], fixture.plaintext},
+		{"carol", "principal://carol", fanout.Output.GetMessages()[1], fixture.plaintext},
+	} {
+		t.Run(tc.identityRef, func(t *testing.T) {
+			if bytes.Contains(tc.message.GetSealedMessage().GetSealedMessage(), []byte("alice@example.test")) {
+				t.Fatal("sealed transport bytes contain sender id")
+			}
+			unsealed, err := ExecuteSignalSenderUnseal(ctx, sdk.TypedStepRequest[*contracts.SenderUnsealConfig, *contracts.SenderUnsealInput]{
+				Config: &contracts.SenderUnsealConfig{IdentityRef: tc.identityRef, RequiredPrincipal: tc.principal},
+				Input: &contracts.SenderUnsealInput{
+					Principal:          tc.principal,
+					SealedMessage:      tc.message.GetSealedMessage(),
+					TrustRootPublicKey: cert.Output.GetTrustRootPublicKey(),
+				},
+			})
+			if err != nil {
+				t.Fatalf("unseal: %v", err)
+			}
+			if unsealed.Output.GetDenied() {
+				t.Fatalf("unseal denied: %s", unsealed.Output.GetError())
+			}
+			if !bytes.Equal(unsealed.Output.GetGroupId(), groupID) {
+				t.Fatalf("group id = %q, want %q", unsealed.Output.GetGroupId(), groupID)
+			}
+			decrypted, err := ExecuteSignalDecrypt(ctx, sdk.TypedStepRequest[*contracts.SignalDecryptConfig, *contracts.SignalDecryptInput]{
+				Config: &contracts.SignalDecryptConfig{IdentityRef: tc.identityRef, RequiredPrincipal: tc.principal},
+				Input: &contracts.SignalDecryptInput{
+					Principal: tc.principal,
+					Envelope:  unsealed.Output.GetEnvelope(),
+				},
+			})
+			if err != nil {
+				t.Fatalf("decrypt: %v", err)
+			}
+			if !bytes.Equal(decrypted.Output.GetPlaintext(), tc.plaintext) {
+				t.Fatalf("plaintext = %q, want %q", decrypted.Output.GetPlaintext(), tc.plaintext)
+			}
+		})
+	}
+}
+
+func TestSignalSenderSealFanoutRejectsInvalidRecipientsWithoutPartialOutput(t *testing.T) {
+	resetIdentityStoresForTest()
+	ctx := context.Background()
+	fixture := prepareSealedSenderFanoutFixture(t, ctx)
+	cert, err := ExecuteSignalSenderCertificateIssue(ctx, sdk.TypedStepRequest[*contracts.SenderCertificateIssueConfig, *contracts.SenderCertificateIssueInput]{
+		Config: &contracts.SenderCertificateIssueConfig{IdentityRef: "alice", TtlSeconds: 3600},
+		Input:  &contracts.SenderCertificateIssueInput{},
+	})
+	if err != nil {
+		t.Fatalf("issue sender certificate: %v", err)
+	}
+	validBob := &contracts.SenderFanoutRecipient{
+		RecipientRef:         "principal://bob",
+		Envelope:             fixture.bobEnvelope,
+		RecipientIdentityKey: fixture.bobBundle.GetIdentityKey(),
+	}
+	validCarol := &contracts.SenderFanoutRecipient{
+		RecipientRef:         "principal://carol",
+		Envelope:             fixture.carolEnvelope,
+		RecipientIdentityKey: fixture.carolBundle.GetIdentityKey(),
+	}
+	cases := []struct {
+		name       string
+		recipients []*contracts.SenderFanoutRecipient
+	}{
+		{
+			name:       "single recipient",
+			recipients: []*contracts.SenderFanoutRecipient{validBob},
+		},
+		{
+			name: "duplicate recipient ref",
+			recipients: []*contracts.SenderFanoutRecipient{
+				validBob,
+				{
+					RecipientRef:         "principal://bob",
+					Envelope:             fixture.carolEnvelope,
+					RecipientIdentityKey: fixture.carolBundle.GetIdentityKey(),
+				},
+			},
+		},
+		{
+			name: "missing envelope after valid first recipient",
+			recipients: []*contracts.SenderFanoutRecipient{
+				validBob,
+				{
+					RecipientRef:         "principal://carol",
+					RecipientIdentityKey: fixture.carolBundle.GetIdentityKey(),
+				},
+			},
+		},
+		{
+			name: "malformed key after valid first recipient",
+			recipients: []*contracts.SenderFanoutRecipient{
+				validBob,
+				{
+					RecipientRef:         "principal://carol",
+					Envelope:             fixture.carolEnvelope,
+					RecipientIdentityKey: "not-a-public-key",
+				},
+			},
+		},
+		{
+			name: "valid control",
+			recipients: []*contracts.SenderFanoutRecipient{
+				validBob,
+				validCarol,
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := ExecuteSignalSenderSealFanout(ctx, sdk.TypedStepRequest[*contracts.SenderSealFanoutConfig, *contracts.SenderSealFanoutInput]{
+				Config: &contracts.SenderSealFanoutConfig{IdentityRef: "alice"},
+				Input: &contracts.SenderSealFanoutInput{
+					SenderCertificate: cert.Output.GetSenderCertificate(),
+					Recipients:        tc.recipients,
+				},
+			})
+			if tc.name == "valid control" {
+				if err != nil {
+					t.Fatalf("valid fanout returned error: %v", err)
+				}
+				if result.Output.GetMessageCount() != 2 {
+					t.Fatalf("valid message count = %d, want 2", result.Output.GetMessageCount())
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("invalid fanout succeeded")
+			}
+			if result != nil && result.Output != nil && len(result.Output.GetMessages()) != 0 {
+				t.Fatalf("invalid fanout returned partial messages: %+v", result.Output.GetMessages())
+			}
+		})
+	}
+}
+
 func TestSignalSenderUnsealRejectsPrincipalTamperWrongRecipientAndWrongTrustRoot(t *testing.T) {
 	resetIdentityStoresForTest()
 	ctx := context.Background()
@@ -177,6 +372,82 @@ func TestSignalSenderUnsealRejectsPrincipalTamperWrongRecipientAndWrongTrustRoot
 		},
 	}); err == nil {
 		t.Fatal("wrong trust root validated successfully")
+	}
+}
+
+type sealedSenderFanoutFixture struct {
+	bobBundle     *contracts.PreKeyBundle
+	carolBundle   *contracts.PreKeyBundle
+	bobEnvelope   *contracts.SignalEnvelope
+	carolEnvelope *contracts.SignalEnvelope
+	plaintext     []byte
+}
+
+func prepareSealedSenderFanoutFixture(t *testing.T, ctx context.Context) sealedSenderFanoutFixture {
+	t.Helper()
+	registerIdentityForTest(t, "alice-store", &contracts.IdentityStoreConfig{
+		IdentityRef:    "alice",
+		LocalId:        "alice@example.test",
+		DeviceId:       1,
+		RegistrationId: 1001,
+	})
+	registerIdentityForTest(t, "bob-store", &contracts.IdentityStoreConfig{
+		IdentityRef:    "bob",
+		LocalId:        "bob@example.test",
+		DeviceId:       1,
+		RegistrationId: 2002,
+	})
+	registerIdentityForTest(t, "carol-store", &contracts.IdentityStoreConfig{
+		IdentityRef:    "carol",
+		LocalId:        "carol@example.test",
+		DeviceId:       1,
+		RegistrationId: 3003,
+	})
+	bobPrepared, err := ExecuteSignalSessionPrepare(ctx, sdk.TypedStepRequest[*contracts.SessionPrepareConfig, *contracts.SessionPrepareInput]{
+		Config: &contracts.SessionPrepareConfig{IdentityRef: "bob"},
+		Input:  &contracts.SessionPrepareInput{},
+	})
+	if err != nil {
+		t.Fatalf("prepare bob: %v", err)
+	}
+	carolPrepared, err := ExecuteSignalSessionPrepare(ctx, sdk.TypedStepRequest[*contracts.SessionPrepareConfig, *contracts.SessionPrepareInput]{
+		Config: &contracts.SessionPrepareConfig{IdentityRef: "carol"},
+		Input:  &contracts.SessionPrepareInput{},
+	})
+	if err != nil {
+		t.Fatalf("prepare carol: %v", err)
+	}
+	plaintext := []byte("sealed sender fanout workflow message")
+	bobEncrypted, err := ExecuteSignalEncrypt(ctx, sdk.TypedStepRequest[*contracts.SignalEncryptConfig, *contracts.SignalEncryptInput]{
+		Config: &contracts.SignalEncryptConfig{IdentityRef: "alice"},
+		Input: &contracts.SignalEncryptInput{
+			RemoteId:       "bob@example.test",
+			RemoteDeviceId: 1,
+			RemoteBundle:   bobPrepared.Output.GetBundle(),
+			Plaintext:      plaintext,
+		},
+	})
+	if err != nil {
+		t.Fatalf("encrypt bob: %v", err)
+	}
+	carolEncrypted, err := ExecuteSignalEncrypt(ctx, sdk.TypedStepRequest[*contracts.SignalEncryptConfig, *contracts.SignalEncryptInput]{
+		Config: &contracts.SignalEncryptConfig{IdentityRef: "alice"},
+		Input: &contracts.SignalEncryptInput{
+			RemoteId:       "carol@example.test",
+			RemoteDeviceId: 1,
+			RemoteBundle:   carolPrepared.Output.GetBundle(),
+			Plaintext:      plaintext,
+		},
+	})
+	if err != nil {
+		t.Fatalf("encrypt carol: %v", err)
+	}
+	return sealedSenderFanoutFixture{
+		bobBundle:     bobPrepared.Output.GetBundle(),
+		carolBundle:   carolPrepared.Output.GetBundle(),
+		bobEnvelope:   bobEncrypted.Output.GetEnvelope(),
+		carolEnvelope: carolEncrypted.Output.GetEnvelope(),
+		plaintext:     plaintext,
 	}
 }
 
