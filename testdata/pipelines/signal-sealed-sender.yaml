@@ -17,6 +17,13 @@ modules:
       local_id: recipient@example.test
       device_id: 1
       registration_id: 3202
+  - name: second_recipient_identity
+    type: signal.identity_store
+    config:
+      identity_ref: second_recipient
+      local_id: second-recipient@example.test
+      device_id: 1
+      registration_id: 3203
 
 pipelines:
   sealed_sender_two_party:
@@ -107,4 +114,100 @@ pipelines:
         config:
           identity_ref: recipient
           required_principal: "principal://{{ .recipient }}"
+    on_error: stop
+  sealed_sender_fanout_three_party:
+    steps:
+      - name: prepare_recipient
+        type: step.signal_session_prepare
+        config:
+          identity_ref: recipient
+      - name: prepare_second_recipient
+        type: step.signal_session_prepare
+        config:
+          identity_ref: second_recipient
+      - name: encrypt_recipient_input
+        type: step.set
+        config:
+          values:
+            remote_id: recipient@example.test
+            remote_device_id: 1
+            plaintext: ZmFub3V0IHNlYWxlZCBzZW5kZXIgbWVzc2FnZQ==
+            remote_bundle:
+              identity_ref: "{{ index .steps \"prepare_recipient\" \"bundle\" \"identity_ref\" }}"
+              local_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"local_id\" }}"
+              device_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"device_id\" }}"
+              registration_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"registration_id\" }}"
+              pre_key_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"pre_key_id\" }}"
+              pre_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"pre_key\" }}"
+              signed_pre_key_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"signed_pre_key_id\" }}"
+              signed_pre_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"signed_pre_key\" }}"
+              signed_pre_key_signature: "{{ index .steps \"prepare_recipient\" \"bundle\" \"signed_pre_key_signature\" }}"
+              kyber_pre_key_id: "{{ index .steps \"prepare_recipient\" \"bundle\" \"kyber_pre_key_id\" }}"
+              kyber_pre_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"kyber_pre_key\" }}"
+              kyber_pre_key_signature: "{{ index .steps \"prepare_recipient\" \"bundle\" \"kyber_pre_key_signature\" }}"
+              identity_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"identity_key\" }}"
+      - name: encrypt_recipient
+        type: step.signal_encrypt
+        config:
+          identity_ref: sender
+      - name: encrypt_second_recipient_input
+        type: step.set
+        config:
+          values:
+            remote_id: second-recipient@example.test
+            remote_device_id: 1
+            plaintext: ZmFub3V0IHNlYWxlZCBzZW5kZXIgbWVzc2FnZQ==
+            remote_bundle:
+              identity_ref: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"identity_ref\" }}"
+              local_id: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"local_id\" }}"
+              device_id: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"device_id\" }}"
+              registration_id: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"registration_id\" }}"
+              pre_key_id: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"pre_key_id\" }}"
+              pre_key: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"pre_key\" }}"
+              signed_pre_key_id: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"signed_pre_key_id\" }}"
+              signed_pre_key: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"signed_pre_key\" }}"
+              signed_pre_key_signature: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"signed_pre_key_signature\" }}"
+              kyber_pre_key_id: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"kyber_pre_key_id\" }}"
+              kyber_pre_key: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"kyber_pre_key\" }}"
+              kyber_pre_key_signature: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"kyber_pre_key_signature\" }}"
+              identity_key: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"identity_key\" }}"
+      - name: encrypt_second_recipient
+        type: step.signal_encrypt
+        config:
+          identity_ref: sender
+      - name: issue_sender_certificate
+        type: step.signal_sender_certificate_issue
+        config:
+          identity_ref: sender
+          ttl_seconds: 3600
+      - name: fanout_input
+        type: step.set
+        config:
+          values:
+            sender_certificate: "{{ index .steps \"issue_sender_certificate\" \"sender_certificate\" }}"
+            group_id: "workflow-group://{{ .group }}"
+            recipients:
+              - recipient_ref: "principal://{{ .recipient }}"
+                recipient_identity_key: "{{ index .steps \"prepare_recipient\" \"bundle\" \"identity_key\" }}"
+                envelope:
+                  sender_id: "{{ index .steps \"encrypt_recipient\" \"envelope\" \"sender_id\" }}"
+                  sender_device_id: "{{ index .steps \"encrypt_recipient\" \"envelope\" \"sender_device_id\" }}"
+                  recipient_id: "{{ index .steps \"encrypt_recipient\" \"envelope\" \"recipient_id\" }}"
+                  recipient_device_id: "{{ index .steps \"encrypt_recipient\" \"envelope\" \"recipient_device_id\" }}"
+                  message_type: "{{ index .steps \"encrypt_recipient\" \"envelope\" \"message_type\" }}"
+                  ciphertext: "{{ index .steps \"encrypt_recipient\" \"envelope\" \"ciphertext\" }}"
+              - recipient_ref: "principal://{{ .second_recipient }}"
+                recipient_identity_key: "{{ index .steps \"prepare_second_recipient\" \"bundle\" \"identity_key\" }}"
+                envelope:
+                  sender_id: "{{ index .steps \"encrypt_second_recipient\" \"envelope\" \"sender_id\" }}"
+                  sender_device_id: "{{ index .steps \"encrypt_second_recipient\" \"envelope\" \"sender_device_id\" }}"
+                  recipient_id: "{{ index .steps \"encrypt_second_recipient\" \"envelope\" \"recipient_id\" }}"
+                  recipient_device_id: "{{ index .steps \"encrypt_second_recipient\" \"envelope\" \"recipient_device_id\" }}"
+                  message_type: "{{ index .steps \"encrypt_second_recipient\" \"envelope\" \"message_type\" }}"
+                  ciphertext: "{{ index .steps \"encrypt_second_recipient\" \"envelope\" \"ciphertext\" }}"
+      - name: fanout
+        type: step.signal_sender_seal_fanout
+        config:
+          identity_ref: sender
+          content_hint: resendable
     on_error: stop
