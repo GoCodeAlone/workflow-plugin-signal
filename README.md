@@ -42,6 +42,7 @@ make install-local
 - `step.signal_fingerprint_assert` - compute a Signal safety number and fail closed unless expected display or scannable fingerprint evidence matches.
 - `step.signal_trust_observe` - compute a Signal safety number, record first observation under explicit TOFU policy, and fail closed on changed or missing trust evidence.
 - `step.signal_account_keys` - derive account entropy, SVR, backup, backup-id, and PIN hash keys.
+- `step.signal_username_artifact_prepare` - generate upstream-compatible username reservation hash artifacts and optional encrypted username-link payloads without creating username proofs.
 - `step.signal_username_link_create` - create an encrypted Signal username link payload.
 - `step.signal_username_link_decrypt` - decrypt an encrypted Signal username link payload.
 - `step.signal_service_contract_check` - validate the disabled/test-double official-service boundary and return upstream compatibility metadata.
@@ -54,14 +55,14 @@ make install-local
 - `step.signal_service_send_prepare` - build a send operation envelope using recipient and payload refs only, with custody attestation metadata when account custody is registered.
 - `step.signal_service_receive_admit` - build a receive admission envelope using cursor refs only, with custody attestation metadata when account custody is registered.
 - `step.signal_service_challenge_respond` - build a challenge response envelope using challenge and response refs only, with custody attestation metadata when account custody is registered.
-- `step.signal_username_proof_prepare` - report username proof readiness without reserving usernames.
+- `step.signal_username_proof_prepare` - report username proof readiness without confirming usernames.
 - `step.signal_backup_manifest_verify` - report backup manifest readiness without uploading or downloading backups.
 - `step.signal_backup_auth_prepare` - report backup auth readiness without opening service transport.
 - `step.signal_service_test_register` - exercise deterministic fake registration with idempotency and ref-only outputs.
 - `step.signal_service_test_link_device` - exercise deterministic fake linked-device setup with idempotency and ref-only outputs.
 - `step.signal_service_test_send` - exercise deterministic fake sends, including challenge-required status.
 - `step.signal_service_test_receive` - exercise deterministic fake receives with idempotency and ref-only outputs.
-- `step.signal_service_test_username_reserve` - exercise deterministic fake username reservation with idempotency and ref-only outputs.
+- `step.signal_service_test_username_reserve` - exercise deterministic fake username reservation by hash with idempotency and ref-only outputs.
 - `step.signal_service_test_backup_upload` - exercise deterministic fake backup upload with idempotency and ref-only outputs.
 - `step.signal_service_test_backup_download` - exercise deterministic fake backup download with idempotency and ref-only outputs.
 - `step.signal_custody_create` - create account/device custody refs and return sealed custody metadata.
@@ -229,12 +230,13 @@ external plugin boundary.
 Official Signal service registration, linked-device, send, and receive steps
 support deterministic `libsignal-service-go/fake` clients and host-supplied
 sandbox/operator fixtures. They
-return request IDs, statuses, challenge refs, and host secret refs; they do not
-register accounts, link devices, send messages, receive messages, reserve
-usernames, upload backups, download backups, or contact the official Signal
-service via any bundled production endpoint client. Official Signal service
-egress remains unavailable unless a host supplies an approved transport and a
-complete machine-checkable approval package.
+return request IDs, statuses, challenge refs, selected username hash metadata
+for fake hash reservations, and host secret refs; they do not register accounts,
+link devices, send messages, receive messages, confirm usernames, upload
+backups, download backups, or contact the official Signal service via any
+bundled production endpoint client. Official Signal service egress remains
+unavailable unless a host supplies an approved transport and a complete
+machine-checkable approval package.
 
 Operation-specific `*_prepare`, `receive_admit`, and `challenge_respond` steps
 produce `ServiceOperationEnvelope` metadata for application composition and
@@ -244,7 +246,8 @@ credential, consent, audit, custody, and non-exportable key refs, validate
 custody ownership, and return custody attestation metadata plus readiness
 warnings. Linked-device envelopes require display name, consent evidence,
 consent expiry, revocation URI, and unlink proof refs, and reject replayed or
-revoked ceremony artifacts. Username and backup steps expose readiness
+revoked ceremony artifacts. Username artifact preparation is vector-backed for
+reservation hashes; username proof/confirm and backup steps expose readiness
 classifications rather than claiming upstream parity without vector proof.
 
 `step.signal_service_live_submit` supports fake and sandbox transport exercises
@@ -257,6 +260,9 @@ reason `egress_dry_run_required`; complete approval packages with
 `egress_dry_run: true` return `status: dry_run_accepted`,
 `approval_ready: true`, `egress_dry_run: true`, and
 `live_egress_attempted: false` without constructing a fake/sandbox transport.
+Username reserve submits should pass `username_hashes` or
+`username_hash_hexes`; plaintext `username` remains legacy fake-only
+compatibility and is not required for hash-path idempotency.
 
 `scenarios/signal-service-operator-fixture` documents the local operator-fixture
 path for operation-specific prepare/admit steps. The fixture uses loopback

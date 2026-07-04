@@ -362,6 +362,16 @@ yaml: |
             values:
               idempotency_key: "{{ .idempotency_prefix }}-username"
               username: "{{ .username }}"
+        - name: username_artifact
+          type: step.signal_username_artifact_prepare
+        - name: username_hash_reserve_input
+          type: step.set
+          config:
+            values:
+              idempotency_key: "{{ .idempotency_prefix }}-username"
+              username: "{{ .username }}"
+              username_hash_hexes:
+                - "{{ index .steps \"username_artifact\" \"username_hash_hex\" }}"
         - name: username_reserve
           type: step.signal_service_test_username_reserve
           config:
@@ -637,12 +647,22 @@ tests:
         backup_id: backup-id://signal/caller-a/snapshot-1
         backup_challenge_ref: challenge://signal/caller-a/backup-download
     assertions:
+      - step: username_artifact
+        output:
+          username: caller_a.42
+          username_hash_hex: "f47a70b107084b26ae5c03a5d3eda64c7d5a20e99d1470c623e9829b864bc562"
+          proof_status: deferred
+          proof_required_for_confirm: true
+          algorithm: signal-username-ristretto-v1
+          upstream_tag: v0.96.4
       - step: username_reserve
         output:
           account_ref: account://signal/service-test
           status: accepted
           request_id: caller-a-username
           credential_ref: secret://signal/service-test/credential
+          reserved_username_hash_hex: "f47a70b107084b26ae5c03a5d3eda64c7d5a20e99d1470c623e9829b864bc562"
+          username_hash_count: 1
       - step: backup_upload
         output:
           account_ref: account://signal/service-test

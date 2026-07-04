@@ -138,13 +138,16 @@ func ExecuteSignalServiceTestUsernameReserve(
 	}
 	client := serviceTestClient(opts...)
 	resp, err := client.ReserveUsername(ctx, serviceclient.ReserveUsernameRequest{
-		Metadata: meta,
-		Username: req.Input.GetUsername(),
+		Metadata:                  meta,
+		Username:                  req.Input.GetUsername(),
+		UsernameHashes:            cloneBytes2D(req.Input.GetUsernameHashes()),
+		UsernameHashHexes:         append([]string(nil), req.Input.GetUsernameHashHexes()...),
+		SelectedUsernameHashIndex: int(req.Input.GetSelectedUsernameHashIndex()),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("signal service test username reserve: %w", err)
 	}
-	return serviceTestResult(account, meta, resp.Common(), client.Ledger()), nil
+	return serviceTestResult(account, meta, resp, client.Ledger()), nil
 }
 
 func ExecuteSignalServiceTestBackupUpload(
@@ -274,26 +277,44 @@ func serviceTestClient(opts ...fake.ServiceClientOption) *fake.ServiceClient {
 	return fake.NewServiceClient(allOpts...)
 }
 
-func serviceTestResult(account *signalAccountRef, reqMeta serviceclient.RequestMetadata, meta serviceclient.ResponseMetadata, ledger map[string]fake.LedgerRecord) *sdk.TypedStepResult[*contracts.ServiceTestOutput] {
+func serviceTestResult(account *signalAccountRef, reqMeta serviceclient.RequestMetadata, response any, ledger map[string]fake.LedgerRecord) *sdk.TypedStepResult[*contracts.ServiceTestOutput] {
 	signalServiceTestLedgerMu.Lock()
 	signalServiceTestLedger = cloneServiceTestLedger(ledger)
 	signalServiceTestLedgerMu.Unlock()
 
+	meta := responseMetadata(response)
 	secretRefs := map[string]string{}
 	for key, value := range meta.SecretRefs {
 		secretRefs[key] = value
 	}
-	return &sdk.TypedStepResult[*contracts.ServiceTestOutput]{
-		Output: &contracts.ServiceTestOutput{
-			AccountRef:    account.ref,
-			DeviceRef:     reqMeta.DeviceRef,
-			RequestId:     meta.RequestID,
-			Status:        meta.Status,
-			ChallengeRef:  meta.ChallengeRef,
-			SecretRefs:    secretRefs,
-			CredentialRef: secretRefs["credential"],
-			AuditRef:      reqMeta.AuditRef,
-		},
+	output := &contracts.ServiceTestOutput{
+		AccountRef:    account.ref,
+		DeviceRef:     reqMeta.DeviceRef,
+		RequestId:     meta.RequestID,
+		Status:        meta.Status,
+		ChallengeRef:  meta.ChallengeRef,
+		SecretRefs:    secretRefs,
+		CredentialRef: secretRefs["credential"],
+		AuditRef:      reqMeta.AuditRef,
+	}
+	if username, ok := response.(serviceclient.ReserveUsernameResponse); ok {
+		output.ReservedUsernameHash = cloneBytes(username.ReservedUsernameHash)
+		output.ReservedUsernameHashHex = username.ReservedUsernameHashHex
+		output.UsernameHashCount = uint32(username.UsernameHashCount)
+	}
+	return &sdk.TypedStepResult[*contracts.ServiceTestOutput]{Output: output}
+}
+
+func responseMetadata(response any) serviceclient.ResponseMetadata {
+	switch typed := response.(type) {
+	case serviceclient.ResponseMetadata:
+		return typed
+	case interface {
+		Common() serviceclient.ResponseMetadata
+	}:
+		return typed.Common()
+	default:
+		return serviceclient.ResponseMetadata{}
 	}
 }
 
@@ -326,6 +347,17 @@ func cloneServiceTestLedger(in map[string]fake.LedgerRecord) map[string]fake.Led
 	out := make(map[string]fake.LedgerRecord, len(in))
 	for key, record := range in {
 		out[key] = record
+	}
+	return out
+}
+
+func cloneBytes2D(in [][]byte) [][]byte {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([][]byte, len(in))
+	for i := range in {
+		out[i] = cloneBytes(in[i])
 	}
 	return out
 }

@@ -143,7 +143,7 @@ func ExecuteSignalServiceLiveSubmit(
 		return nil, fmt.Errorf("signal service submit: %w", err)
 	}
 	update(client)
-	return serviceSubmitResult(transportRef, string(serviceTransport.Mode()), operation, account, meta, response.Common()), nil
+	return serviceSubmitResult(transportRef, string(serviceTransport.Mode()), operation, account, meta, response), nil
 }
 
 func resolveSubmitTransport(cfg *contracts.ServiceLiveSubmitConfig, in *contracts.ServiceLiveSubmitInput) (*signalServiceTransport, serviceclient.TransportConfig, string, error) {
@@ -223,7 +223,13 @@ func executeServiceOperation(ctx context.Context, transport *serviceclient.Trans
 	case servicepolicy.ActionReceive:
 		return transport.Receive(ctx, serviceclient.ReceiveRequest{Metadata: meta, CursorRef: in.GetCursorRef()})
 	case servicepolicy.ActionUsernameReserve:
-		return transport.ReserveUsername(ctx, serviceclient.ReserveUsernameRequest{Metadata: meta, Username: in.GetUsername()})
+		return transport.ReserveUsername(ctx, serviceclient.ReserveUsernameRequest{
+			Metadata:                  meta,
+			Username:                  in.GetUsername(),
+			UsernameHashes:            cloneBytes2D(in.GetUsernameHashes()),
+			UsernameHashHexes:         append([]string(nil), in.GetUsernameHashHexes()...),
+			SelectedUsernameHashIndex: int(in.GetSelectedUsernameHashIndex()),
+		})
 	case servicepolicy.ActionBackupUpload:
 		return transport.UploadBackup(ctx, serviceclient.UploadBackupRequest{Metadata: meta, BackupRef: in.GetBackupRef()})
 	case servicepolicy.ActionBackupDownload:
@@ -235,27 +241,32 @@ func executeServiceOperation(ctx context.Context, transport *serviceclient.Trans
 	}
 }
 
-func serviceSubmitResult(transportRef, mode, operation string, account *signalAccountRef, reqMeta serviceclient.RequestMetadata, meta serviceclient.ResponseMetadata) *sdk.TypedStepResult[*contracts.ServiceSubmitOutput] {
+func serviceSubmitResult(transportRef, mode, operation string, account *signalAccountRef, reqMeta serviceclient.RequestMetadata, response commonServiceResponse) *sdk.TypedStepResult[*contracts.ServiceSubmitOutput] {
+	meta := response.Common()
 	secretRefs := map[string]string{}
 	for key, value := range meta.SecretRefs {
 		secretRefs[key] = safeSignalRef(value)
 	}
-	return &sdk.TypedStepResult[*contracts.ServiceSubmitOutput]{
-		Output: &contracts.ServiceSubmitOutput{
-			TransportRef:        transportRef,
-			TransportMode:       mode,
-			Operation:           operation,
-			AccountRef:          safeSignalRef(account.ref),
-			DeviceRef:           safeSignalRef(reqMeta.DeviceRef),
-			RequestId:           meta.RequestID,
-			Status:              meta.Status,
-			ChallengeRef:        safeSignalRef(meta.ChallengeRef),
-			SecretRefs:          secretRefs,
-			CredentialRef:       safeSignalRef(secretRefs["credential"]),
-			AuditRef:            safeSignalRef(reqMeta.AuditRef),
-			LiveEgressAttempted: false,
-		},
+	output := &contracts.ServiceSubmitOutput{
+		TransportRef:        transportRef,
+		TransportMode:       mode,
+		Operation:           operation,
+		AccountRef:          safeSignalRef(account.ref),
+		DeviceRef:           safeSignalRef(reqMeta.DeviceRef),
+		RequestId:           meta.RequestID,
+		Status:              meta.Status,
+		ChallengeRef:        safeSignalRef(meta.ChallengeRef),
+		SecretRefs:          secretRefs,
+		CredentialRef:       safeSignalRef(secretRefs["credential"]),
+		AuditRef:            safeSignalRef(reqMeta.AuditRef),
+		LiveEgressAttempted: false,
 	}
+	if username, ok := response.(serviceclient.ReserveUsernameResponse); ok {
+		output.ReservedUsernameHash = cloneBytes(username.ReservedUsernameHash)
+		output.ReservedUsernameHashHex = username.ReservedUsernameHashHex
+		output.UsernameHashCount = uint32(username.UsernameHashCount)
+	}
+	return &sdk.TypedStepResult[*contracts.ServiceSubmitOutput]{Output: output}
 }
 
 func deniedSubmitResult(cfg *contracts.ServiceLiveSubmitConfig, in *contracts.ServiceLiveSubmitInput, err error) *sdk.TypedStepResult[*contracts.ServiceSubmitOutput] {

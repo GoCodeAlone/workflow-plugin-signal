@@ -426,6 +426,78 @@ func ExecuteSignalAccountKeys(
 	return &sdk.TypedStepResult[*contracts.AccountKeysOutput]{Output: output}, nil
 }
 
+// ExecuteSignalUsernameArtifactPrepare prepares username reserve/link artifacts.
+func ExecuteSignalUsernameArtifactPrepare(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.UsernameArtifactPrepareConfig, *contracts.UsernameArtifactPrepareInput],
+) (*sdk.TypedStepResult[*contracts.UsernameArtifactPrepareOutput], error) {
+	username := firstNonEmpty(req.Input.GetUsername(), req.Config.GetUsername())
+	candidateNickname := firstNonEmpty(req.Input.GetCandidateNickname(), req.Config.GetCandidateNickname())
+	includeLink := req.Input.GetIncludeLink() || req.Config.GetIncludeLink()
+	output := &contracts.UsernameArtifactPrepareOutput{
+		ProofStatus:             "deferred",
+		ProofRequiredForConfirm: true,
+		Algorithm:               "signal-username-ristretto-v1",
+		UpstreamTag:             "v0.96.4",
+	}
+
+	if username != "" {
+		hash, err := usernames.Hash(username)
+		if err != nil {
+			return nil, fmt.Errorf("signal username artifact prepare: hash: %w", err)
+		}
+		output.Username = username
+		output.UsernameHash = cloneBytes(hash[:])
+		output.UsernameHashHex = hash.String()
+	}
+
+	if candidateNickname != "" {
+		candidates, err := usernames.CandidatesWithHashes(candidateNickname, usernames.DefaultNicknameLimits())
+		if err != nil {
+			return nil, fmt.Errorf("signal username artifact prepare: candidates: %w", err)
+		}
+		count := firstNonZero(req.Input.GetCandidateCount(), req.Config.GetCandidateCount())
+		if count > 0 && int(count) < len(candidates) {
+			candidates = candidates[:count]
+		}
+		output.Candidates = make([]*contracts.UsernameCandidateArtifact, 0, len(candidates))
+		for _, candidate := range candidates {
+			output.Candidates = append(output.Candidates, &contracts.UsernameCandidateArtifact{
+				Username:        candidate.Username,
+				UsernameHash:    cloneBytes(candidate.Hash[:]),
+				UsernameHashHex: candidate.HashHex,
+			})
+		}
+	}
+
+	if username == "" && len(output.Candidates) == 0 {
+		return nil, fmt.Errorf("signal username artifact prepare: username or candidate_nickname is required")
+	}
+
+	if includeLink {
+		if username == "" {
+			return nil, fmt.Errorf("signal username artifact prepare: username is required when include_link is true")
+		}
+		var entropy *[usernames.LinkEntropySize]byte
+		if entropyRaw := firstBytes(req.Input.GetLinkEntropy(), req.Config.GetLinkEntropy()); len(entropyRaw) > 0 {
+			arr, err := usernameEntropy(entropyRaw)
+			if err != nil {
+				return nil, fmt.Errorf("signal username artifact prepare: link_entropy: %w", err)
+			}
+			entropy = &arr
+		}
+		link, err := usernames.CreateLink(username, entropy)
+		if err != nil {
+			return nil, fmt.Errorf("signal username artifact prepare: link: %w", err)
+		}
+		output.LinkEntropy = cloneBytes(link.Entropy[:])
+		output.EncryptedUsername = cloneBytes(link.EncryptedUsername)
+		output.LinkBuffer = link.Buffer()
+	}
+
+	return &sdk.TypedStepResult[*contracts.UsernameArtifactPrepareOutput]{Output: output}, nil
+}
+
 // ExecuteSignalUsernameLinkCreate creates a Signal username-link ciphertext.
 func ExecuteSignalUsernameLinkCreate(
 	_ context.Context,

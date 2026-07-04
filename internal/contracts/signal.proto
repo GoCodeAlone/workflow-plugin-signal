@@ -595,6 +595,42 @@ message UsernameLinkDecryptOutput {
   string username = 1;
 }
 
+message UsernameCandidateArtifact {
+  string username = 1;
+  bytes username_hash = 2;
+  string username_hash_hex = 3;
+}
+
+message UsernameArtifactPrepareConfig {
+  string username = 1;
+  string candidate_nickname = 2;
+  uint32 candidate_count = 3;
+  bool include_link = 4;
+  bytes link_entropy = 5;
+}
+
+message UsernameArtifactPrepareInput {
+  string username = 1;
+  string candidate_nickname = 2;
+  uint32 candidate_count = 3;
+  bool include_link = 4;
+  bytes link_entropy = 5;
+}
+
+message UsernameArtifactPrepareOutput {
+  string username = 1;
+  bytes username_hash = 2;
+  string username_hash_hex = 3;
+  repeated UsernameCandidateArtifact candidates = 4;
+  bytes link_entropy = 5;
+  bytes encrypted_username = 6;
+  bytes link_buffer = 7;
+  string proof_status = 8;
+  bool proof_required_for_confirm = 9;
+  string algorithm = 10;
+  string upstream_tag = 11;
+}
+
 message OfficialServiceBoundaryConfig {
   string mode = 1;
   string upstream_tag = 2;
@@ -938,6 +974,9 @@ message ServiceLiveSubmitInput {
   string non_exportable_key_ref = 21;
   bool expired_credentials = 22;
   ApprovalPackage approval = 23;
+  repeated bytes username_hashes = 24;
+  repeated string username_hash_hexes = 25;
+  uint32 selected_username_hash_index = 26;
 }
 
 message ServiceSubmitOutput {
@@ -956,6 +995,9 @@ message ServiceSubmitOutput {
   repeated string denied_reasons = 13;
   bool approval_ready = 14;
   bool egress_dry_run = 15;
+  bytes reserved_username_hash = 16;
+  string reserved_username_hash_hex = 17;
+  uint32 username_hash_count = 18;
 }
 
 message LinkedDeviceCeremony {
@@ -1238,6 +1280,9 @@ message ServiceTestUsernameReserveInput {
   string non_exportable_key_ref = 9;
   string challenge_ref = 10;
   bool expired_credentials = 11;
+  repeated bytes username_hashes = 12;
+  repeated string username_hash_hexes = 13;
+  uint32 selected_username_hash_index = 14;
 }
 
 message ServiceTestBackupUploadConfig {
@@ -1287,6 +1332,9 @@ message ServiceTestOutput {
   map<string, string> secret_refs = 6;
   string credential_ref = 7;
   string audit_ref = 8;
+  bytes reserved_username_hash = 9;
+  string reserved_username_hash_hex = 10;
+  uint32 username_hash_count = 11;
 }
 
 message ServiceEnvelopeTriggerConfig {
