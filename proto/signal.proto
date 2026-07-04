@@ -42,6 +42,32 @@ message SignalFingerprintOutput {
   string scannable_hex = 2;
 }
 
+message SignalFingerprintAssertConfig {
+  uint32 version = 1;
+  uint32 iterations = 2;
+  string expected_display = 3;
+  string expected_scannable_hex = 4;
+}
+
+message SignalFingerprintAssertInput {
+  string local_id = 1;
+  string local_key = 2;
+  string remote_id = 3;
+  string remote_key = 4;
+  uint32 version = 5;
+  uint32 iterations = 6;
+  string expected_display = 7;
+  string expected_scannable_hex = 8;
+}
+
+message SignalFingerprintAssertOutput {
+  bool verified = 1;
+  string display = 2;
+  string scannable_hex = 3;
+  bool matched_display = 4;
+  bool matched_scannable = 5;
+}
+
 message SessionPrepareConfig {
   string identity_ref = 1;
 }

@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/GoCodeAlone/libsignal-go/accountkeys"
 	"github.com/GoCodeAlone/libsignal-go/address"
@@ -31,28 +33,107 @@ func ExecuteSignalFingerprint(
 	}
 	version := firstNonZero(req.Input.GetVersion(), req.Config.GetVersion())
 	iterations := firstNonZero(req.Input.GetIterations(), req.Config.GetIterations())
-	localKey, err := decodePublicKey(req.Input.GetLocalKey())
+	display, scannableHex, err := computeSignalFingerprint("signal fingerprint", version, iterations, req.Input.GetLocalId(), req.Input.GetLocalKey(), req.Input.GetRemoteId(), req.Input.GetRemoteKey())
 	if err != nil {
-		return nil, fmt.Errorf("signal fingerprint: localKey: %w", err)
-	}
-	remoteKey, err := decodePublicKey(req.Input.GetRemoteKey())
-	if err != nil {
-		return nil, fmt.Errorf("signal fingerprint: remoteKey: %w", err)
-	}
-	fp, err := fingerprint.New(version, iterations, []byte(req.Input.GetLocalId()), localKey, []byte(req.Input.GetRemoteId()), remoteKey)
-	if err != nil {
-		return nil, fmt.Errorf("signal fingerprint: compute: %w", err)
-	}
-	scannable, err := fp.Scannable.Serialize()
-	if err != nil {
-		return nil, fmt.Errorf("signal fingerprint: serialize scannable: %w", err)
+		return nil, err
 	}
 	return &sdk.TypedStepResult[*contracts.SignalFingerprintOutput]{
 		Output: &contracts.SignalFingerprintOutput{
-			Display:      fp.DisplayString(),
-			ScannableHex: hex.EncodeToString(scannable),
+			Display:      display,
+			ScannableHex: scannableHex,
 		},
 	}, nil
+}
+
+// ExecuteSignalFingerprintAssert computes a Signal fingerprint and fails closed
+// unless the caller-provided expected safety-number evidence matches.
+func ExecuteSignalFingerprintAssert(
+	ctx context.Context,
+	req sdk.TypedStepRequest[*contracts.SignalFingerprintAssertConfig, *contracts.SignalFingerprintAssertInput],
+) (*sdk.TypedStepResult[*contracts.SignalFingerprintAssertOutput], error) {
+	_ = ctx
+	if req.Input == nil {
+		return nil, fmt.Errorf("signal fingerprint assert: missing input")
+	}
+	version := firstNonZero(req.Input.GetVersion(), req.Config.GetVersion())
+	iterations := firstNonZero(req.Input.GetIterations(), req.Config.GetIterations())
+	display, scannableHex, err := computeSignalFingerprint("signal fingerprint assert", version, iterations, req.Input.GetLocalId(), req.Input.GetLocalKey(), req.Input.GetRemoteId(), req.Input.GetRemoteKey())
+	if err != nil {
+		return nil, err
+	}
+
+	expectedDisplay := firstNonEmpty(req.Input.GetExpectedDisplay(), req.Config.GetExpectedDisplay())
+	expectedScannableHex := firstNonEmpty(req.Input.GetExpectedScannableHex(), req.Config.GetExpectedScannableHex())
+	normalizedExpectedDisplay := normalizeSafetyNumber(expectedDisplay)
+	normalizedExpectedScannable := normalizeScannableHex(expectedScannableHex)
+	if normalizedExpectedDisplay == "" && normalizedExpectedScannable == "" {
+		return nil, fmt.Errorf("signal fingerprint assert: expected_display or expected_scannable_hex is required")
+	}
+
+	matchedDisplay := false
+	if normalizedExpectedDisplay != "" {
+		matchedDisplay = normalizedExpectedDisplay == normalizeSafetyNumber(display)
+		if !matchedDisplay {
+			return nil, fmt.Errorf("signal fingerprint assert: mismatch")
+		}
+	}
+	matchedScannable := false
+	if normalizedExpectedScannable != "" {
+		matchedScannable = normalizedExpectedScannable == normalizeScannableHex(scannableHex)
+		if !matchedScannable {
+			return nil, fmt.Errorf("signal fingerprint assert: mismatch")
+		}
+	}
+
+	return &sdk.TypedStepResult[*contracts.SignalFingerprintAssertOutput]{
+		Output: &contracts.SignalFingerprintAssertOutput{
+			Verified:         true,
+			Display:          display,
+			ScannableHex:     scannableHex,
+			MatchedDisplay:   matchedDisplay,
+			MatchedScannable: matchedScannable,
+		},
+	}, nil
+}
+
+func computeSignalFingerprint(operation string, version, iterations uint32, localID, localKeyValue, remoteID, remoteKeyValue string) (string, string, error) {
+	localKey, err := decodePublicKey(localKeyValue)
+	if err != nil {
+		return "", "", fmt.Errorf("%s: localKey: %w", operation, err)
+	}
+	remoteKey, err := decodePublicKey(remoteKeyValue)
+	if err != nil {
+		return "", "", fmt.Errorf("%s: remoteKey: %w", operation, err)
+	}
+	fp, err := fingerprint.New(version, iterations, []byte(localID), localKey, []byte(remoteID), remoteKey)
+	if err != nil {
+		return "", "", fmt.Errorf("%s: compute: %w", operation, err)
+	}
+	scannable, err := fp.Scannable.Serialize()
+	if err != nil {
+		return "", "", fmt.Errorf("%s: serialize scannable: %w", operation, err)
+	}
+	return fp.DisplayString(), hex.EncodeToString(scannable), nil
+}
+
+func normalizeSafetyNumber(value string) string {
+	var b strings.Builder
+	for _, r := range value {
+		if unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func normalizeScannableHex(value string) string {
+	var b strings.Builder
+	for _, r := range value {
+		if !unicode.IsSpace(r) {
+			b.WriteRune(unicode.ToLower(r))
+		}
+	}
+	return b.String()
 }
 
 func ExecuteSignalSessionPrepare(

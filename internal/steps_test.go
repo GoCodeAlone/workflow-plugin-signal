@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"strings"
 	"testing"
 
 	"github.com/GoCodeAlone/workflow/plugin/external/sdk"
@@ -30,6 +31,87 @@ func TestExecuteSignalFingerprint(t *testing.T) {
 	}
 	if got.Output.GetScannableHex() != "080112220a201e301a0353dce3dbe7684cb8336e85136cdc0ee96219494ada305d62a7bd61df1a220a20d62cbf73a11592015b6b9f1682ac306fea3aaf3885b84d12bca631e9d4fb3a4d" {
 		t.Fatalf("scannable = %q", got.Output.GetScannableHex())
+	}
+}
+
+func TestExecuteSignalFingerprintAssertMatchesDisplayAndScannable(t *testing.T) {
+	input := &contracts.SignalFingerprintAssertInput{
+		LocalId:              "+14152222222",
+		LocalKey:             "0506863bc66d02b40d27b8d49ca7c09e9239236f9d7d25d6fcca5ce13c7064d868",
+		RemoteId:             "+14153333333",
+		RemoteKey:            "05f781b6fb32fed9ba1cf2de978d4d5da28dc34046ae814402b5c0dbd96fda907b",
+		ExpectedDisplay:      "30035 44776 92869 39689 28698 76765 45825 75691 62576 84344 09180 79131",
+		ExpectedScannableHex: strings.ToUpper("080112220a201e301a0353dce3dbe7684cb8336e85136cdc0ee96219494ada305d62a7bd61df1a220a20d62cbf73a11592015b6b9f1682ac306fea3aaf3885b84d12bca631e9d4fb3a4d"),
+	}
+	got, err := ExecuteSignalFingerprintAssert(context.Background(), sdk.TypedStepRequest[*contracts.SignalFingerprintAssertConfig, *contracts.SignalFingerprintAssertInput]{
+		Config: &contracts.SignalFingerprintAssertConfig{Version: 1, Iterations: 5200},
+		Input:  input,
+	})
+	if err != nil {
+		t.Fatalf("ExecuteSignalFingerprintAssert: %v", err)
+	}
+	if !got.Output.GetVerified() {
+		t.Fatal("verified = false")
+	}
+	if !got.Output.GetMatchedDisplay() || !got.Output.GetMatchedScannable() {
+		t.Fatalf("matched display/scannable = %v/%v", got.Output.GetMatchedDisplay(), got.Output.GetMatchedScannable())
+	}
+	if got.Output.GetDisplay() != "300354477692869396892869876765458257569162576843440918079131" {
+		t.Fatalf("display = %q", got.Output.GetDisplay())
+	}
+}
+
+func TestExecuteSignalFingerprintAssertInputExpectedOverridesConfig(t *testing.T) {
+	got, err := ExecuteSignalFingerprintAssert(context.Background(), sdk.TypedStepRequest[*contracts.SignalFingerprintAssertConfig, *contracts.SignalFingerprintAssertInput]{
+		Config: &contracts.SignalFingerprintAssertConfig{
+			Version:         1,
+			Iterations:      5200,
+			ExpectedDisplay: "000000",
+		},
+		Input: &contracts.SignalFingerprintAssertInput{
+			LocalId:         "+14152222222",
+			LocalKey:        "0506863bc66d02b40d27b8d49ca7c09e9239236f9d7d25d6fcca5ce13c7064d868",
+			RemoteId:        "+14153333333",
+			RemoteKey:       "05f781b6fb32fed9ba1cf2de978d4d5da28dc34046ae814402b5c0dbd96fda907b",
+			ExpectedDisplay: "300354477692869396892869876765458257569162576843440918079131",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteSignalFingerprintAssert: %v", err)
+	}
+	if !got.Output.GetVerified() || !got.Output.GetMatchedDisplay() {
+		t.Fatalf("verified/matched display = %v/%v", got.Output.GetVerified(), got.Output.GetMatchedDisplay())
+	}
+}
+
+func TestExecuteSignalFingerprintAssertRejectsMismatch(t *testing.T) {
+	_, err := ExecuteSignalFingerprintAssert(context.Background(), sdk.TypedStepRequest[*contracts.SignalFingerprintAssertConfig, *contracts.SignalFingerprintAssertInput]{
+		Config: &contracts.SignalFingerprintAssertConfig{Version: 1, Iterations: 5200},
+		Input: &contracts.SignalFingerprintAssertInput{
+			LocalId:         "+14152222222",
+			LocalKey:        "0506863bc66d02b40d27b8d49ca7c09e9239236f9d7d25d6fcca5ce13c7064d868",
+			RemoteId:        "+14153333333",
+			RemoteKey:       "05f781b6fb32fed9ba1cf2de978d4d5da28dc34046ae814402b5c0dbd96fda907b",
+			ExpectedDisplay: "999999",
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "mismatch") {
+		t.Fatalf("expected mismatch error, got %v", err)
+	}
+}
+
+func TestExecuteSignalFingerprintAssertRequiresExpectedEvidence(t *testing.T) {
+	_, err := ExecuteSignalFingerprintAssert(context.Background(), sdk.TypedStepRequest[*contracts.SignalFingerprintAssertConfig, *contracts.SignalFingerprintAssertInput]{
+		Config: &contracts.SignalFingerprintAssertConfig{Version: 1, Iterations: 5200},
+		Input: &contracts.SignalFingerprintAssertInput{
+			LocalId:   "+14152222222",
+			LocalKey:  "0506863bc66d02b40d27b8d49ca7c09e9239236f9d7d25d6fcca5ce13c7064d868",
+			RemoteId:  "+14153333333",
+			RemoteKey: "05f781b6fb32fed9ba1cf2de978d4d5da28dc34046ae814402b5c0dbd96fda907b",
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "expected_display or expected_scannable_hex is required") {
+		t.Fatalf("expected missing evidence error, got %v", err)
 	}
 }
 
