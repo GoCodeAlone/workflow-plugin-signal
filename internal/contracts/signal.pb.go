@@ -670,21 +670,22 @@ func (x *SessionPrepareOutput) GetBundle() *PreKeyBundle {
 }
 
 type PublicPreKeyDirectoryConfig struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	DirectoryRef      string                 `protobuf:"bytes,1,opt,name=directory_ref,json=directoryRef,proto3" json:"directory_ref,omitempty"`
-	Backend           string                 `protobuf:"bytes,2,opt,name=backend,proto3" json:"backend,omitempty"`
-	PolicyMode        string                 `protobuf:"bytes,3,opt,name=policy_mode,json=policyMode,proto3" json:"policy_mode,omitempty"`
-	DefaultTtlSeconds int64                  `protobuf:"varint,4,opt,name=default_ttl_seconds,json=defaultTtlSeconds,proto3" json:"default_ttl_seconds,omitempty"`
-	MaxEntries        uint32                 `protobuf:"varint,5,opt,name=max_entries,json=maxEntries,proto3" json:"max_entries,omitempty"`
-	StoragePath       string                 `protobuf:"bytes,6,opt,name=storage_path,json=storagePath,proto3" json:"storage_path,omitempty"`
-	AllowFileBackend  bool                   `protobuf:"varint,7,opt,name=allow_file_backend,json=allowFileBackend,proto3" json:"allow_file_backend,omitempty"`
-	EndpointUrl       string                 `protobuf:"bytes,8,opt,name=endpoint_url,json=endpointUrl,proto3" json:"endpoint_url,omitempty"`
-	AuthHeaderName    string                 `protobuf:"bytes,9,opt,name=auth_header_name,json=authHeaderName,proto3" json:"auth_header_name,omitempty"`
-	AuthHeaderEnv     string                 `protobuf:"bytes,10,opt,name=auth_header_env,json=authHeaderEnv,proto3" json:"auth_header_env,omitempty"`
-	RequestTimeoutMs  uint32                 `protobuf:"varint,11,opt,name=request_timeout_ms,json=requestTimeoutMs,proto3" json:"request_timeout_ms,omitempty"`
-	AllowInsecureHttp bool                   `protobuf:"varint,12,opt,name=allow_insecure_http,json=allowInsecureHttp,proto3" json:"allow_insecure_http,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	DirectoryRef            string                 `protobuf:"bytes,1,opt,name=directory_ref,json=directoryRef,proto3" json:"directory_ref,omitempty"`
+	Backend                 string                 `protobuf:"bytes,2,opt,name=backend,proto3" json:"backend,omitempty"`
+	PolicyMode              string                 `protobuf:"bytes,3,opt,name=policy_mode,json=policyMode,proto3" json:"policy_mode,omitempty"`
+	DefaultTtlSeconds       int64                  `protobuf:"varint,4,opt,name=default_ttl_seconds,json=defaultTtlSeconds,proto3" json:"default_ttl_seconds,omitempty"`
+	MaxEntries              uint32                 `protobuf:"varint,5,opt,name=max_entries,json=maxEntries,proto3" json:"max_entries,omitempty"`
+	StoragePath             string                 `protobuf:"bytes,6,opt,name=storage_path,json=storagePath,proto3" json:"storage_path,omitempty"`
+	AllowFileBackend        bool                   `protobuf:"varint,7,opt,name=allow_file_backend,json=allowFileBackend,proto3" json:"allow_file_backend,omitempty"`
+	EndpointUrl             string                 `protobuf:"bytes,8,opt,name=endpoint_url,json=endpointUrl,proto3" json:"endpoint_url,omitempty"`
+	AuthHeaderName          string                 `protobuf:"bytes,9,opt,name=auth_header_name,json=authHeaderName,proto3" json:"auth_header_name,omitempty"`
+	AuthHeaderEnv           string                 `protobuf:"bytes,10,opt,name=auth_header_env,json=authHeaderEnv,proto3" json:"auth_header_env,omitempty"`
+	RequestTimeoutMs        uint32                 `protobuf:"varint,11,opt,name=request_timeout_ms,json=requestTimeoutMs,proto3" json:"request_timeout_ms,omitempty"`
+	AllowInsecureHttp       bool                   `protobuf:"varint,12,opt,name=allow_insecure_http,json=allowInsecureHttp,proto3" json:"allow_insecure_http,omitempty"`
+	AllowObjectStoreBackend bool                   `protobuf:"varint,13,opt,name=allow_object_store_backend,json=allowObjectStoreBackend,proto3" json:"allow_object_store_backend,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *PublicPreKeyDirectoryConfig) Reset() {
@@ -797,6 +798,13 @@ func (x *PublicPreKeyDirectoryConfig) GetRequestTimeoutMs() uint32 {
 func (x *PublicPreKeyDirectoryConfig) GetAllowInsecureHttp() bool {
 	if x != nil {
 		return x.AllowInsecureHttp
+	}
+	return false
+}
+
+func (x *PublicPreKeyDirectoryConfig) GetAllowObjectStoreBackend() bool {
+	if x != nil {
+		return x.AllowObjectStoreBackend
 	}
 	return false
 }
@@ -10539,7 +10547,7 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x17kyber_pre_key_signature\x18\f \x01(\tR\x14kyberPreKeySignature\x12!\n" +
 	"\fidentity_key\x18\r \x01(\tR\videntityKey\"X\n" +
 	"\x14SessionPrepareOutput\x12@\n" +
-	"\x06bundle\x18\x01 \x01(\v2(.workflow.plugins.signal.v1.PreKeyBundleR\x06bundle\"\xf2\x03\n" +
+	"\x06bundle\x18\x01 \x01(\v2(.workflow.plugins.signal.v1.PreKeyBundleR\x06bundle\"\xaf\x04\n" +
 	"\x1bPublicPreKeyDirectoryConfig\x12#\n" +
 	"\rdirectory_ref\x18\x01 \x01(\tR\fdirectoryRef\x12\x18\n" +
 	"\abackend\x18\x02 \x01(\tR\abackend\x12\x1f\n" +
@@ -10555,7 +10563,8 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x0fauth_header_env\x18\n" +
 	" \x01(\tR\rauthHeaderEnv\x12,\n" +
 	"\x12request_timeout_ms\x18\v \x01(\rR\x10requestTimeoutMs\x12.\n" +
-	"\x13allow_insecure_http\x18\f \x01(\bR\x11allowInsecureHttp\"\xd6\x02\n" +
+	"\x13allow_insecure_http\x18\f \x01(\bR\x11allowInsecureHttp\x12;\n" +
+	"\x1aallow_object_store_backend\x18\r \x01(\bR\x17allowObjectStoreBackend\"\xd6\x02\n" +
 	"\x14PublicPreKeyMetadata\x12#\n" +
 	"\rdirectory_ref\x18\x01 \x01(\tR\fdirectoryRef\x12\x1d\n" +
 	"\n" +
