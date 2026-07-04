@@ -57,6 +57,11 @@ yaml: |
         store_ref: envelope_store
         backend: memory
         retention_limit: 32
+    - name: trust_store
+      type: signal.trust_store
+      config:
+        store_ref: trust_store
+        backend: memory
 
   pipelines:
     signal-e2e:
@@ -139,6 +144,51 @@ yaml: |
           config:
             identity_ref: bob
             required_principal: bob-user
+      on_error: stop
+    signal-trust-observe:
+      steps:
+        - name: prepare_local
+          type: step.signal_session_prepare
+          config:
+            identity_ref: alice
+        - name: prepare_remote
+          type: step.signal_session_prepare
+          config:
+            identity_ref: bob
+        - name: first_trust_input
+          type: step.set
+          config:
+            values:
+              trust_ref: "pair://{{ .tenant }}/{{ .sender }}/{{ .recipient }}"
+              local_id: alice@example.test
+              local_key: "{{ index .steps \"prepare_local\" \"bundle\" \"identity_key\" }}"
+              remote_id: bob@example.test
+              remote_key: "{{ index .steps \"prepare_remote\" \"bundle\" \"identity_key\" }}"
+              reason_ref: "request://{{ .tenant }}/{{ .message_ref }}/first"
+        - name: first_trust
+          type: step.signal_trust_observe
+          config:
+            store_ref: trust_store
+            policy: trust_on_first_use
+            version: 1
+            iterations: 5200
+        - name: second_trust_input
+          type: step.set
+          config:
+            values:
+              trust_ref: "pair://{{ .tenant }}/{{ .sender }}/{{ .recipient }}"
+              local_id: alice@example.test
+              local_key: "{{ index .steps \"prepare_local\" \"bundle\" \"identity_key\" }}"
+              remote_id: bob@example.test
+              remote_key: "{{ index .steps \"prepare_remote\" \"bundle\" \"identity_key\" }}"
+              reason_ref: "request://{{ .tenant }}/{{ .message_ref }}/repeat"
+        - name: second_trust
+          type: step.signal_trust_observe
+          config:
+            store_ref: trust_store
+            policy: require_existing
+            version: 1
+            iterations: 5200
       on_error: stop
     signal-sealed-fanout:
       steps:
@@ -555,6 +605,27 @@ tests:
       - step: decrypt_recipient_two
         output:
           plaintext: ZmFub3V0IHNlYWxlZCBzZW5kZXIgbWVzc2FnZQ==
+  signal-trust-observe:
+    trigger:
+      type: pipeline
+      name: signal-trust-observe
+      data:
+        tenant: tenant-a
+        sender: caller-a
+        recipient: caller-b
+        message_ref: trust-check-1
+    assertions:
+      - step: first_trust
+        output:
+          trusted: true
+          status: new_trust
+          created: true
+          trust_ref: pair://tenant-a/caller-a/caller-b
+      - step: second_trust
+        output:
+          trusted: true
+          status: trusted
+          trust_ref: pair://tenant-a/caller-a/caller-b
   signal-service-fake-username-backup:
     trigger:
       type: pipeline
