@@ -186,6 +186,18 @@ func initTrustStoreForTest(t *testing.T, name string, cfg *contracts.SignalTrust
 	}
 }
 
+func resetSignalTrustStoresForTest(t *testing.T) {
+	t.Helper()
+	signalTrustStoresMu.Lock()
+	signalTrustStores = map[string]*signalTrustStore{}
+	signalTrustStoresMu.Unlock()
+	t.Cleanup(func() {
+		signalTrustStoresMu.Lock()
+		signalTrustStores = map[string]*signalTrustStore{}
+		signalTrustStoresMu.Unlock()
+	})
+}
+
 func observeTrustForTest(t *testing.T, storeRef, trustRef, remoteKey, policy string) *sdk.TypedStepResult[*contracts.SignalTrustObserveOutput] {
 	t.Helper()
 	got, err := ExecuteSignalTrustObserve(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustObserveConfig, *contracts.SignalTrustObserveInput]{

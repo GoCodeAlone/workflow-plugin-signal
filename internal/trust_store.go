@@ -146,17 +146,6 @@ func lookupSignalTrustStore(ref string) (*signalTrustStore, error) {
 	return store, nil
 }
 
-func resetSignalTrustStoresForTest(t interface{ Cleanup(func()) }) {
-	signalTrustStoresMu.Lock()
-	signalTrustStores = map[string]*signalTrustStore{}
-	signalTrustStoresMu.Unlock()
-	t.Cleanup(func() {
-		signalTrustStoresMu.Lock()
-		signalTrustStores = map[string]*signalTrustStore{}
-		signalTrustStoresMu.Unlock()
-	})
-}
-
 func (s *signalTrustStore) observe(in signalTrustObserveRequest) (*signalTrustObserveResult, error) {
 	if in.trustRef == "" {
 		return nil, fmt.Errorf("signal trust observe: trust_ref is required")
