@@ -154,6 +154,59 @@ func ExecuteSignalTrustObserve(
 	}, nil
 }
 
+// ExecuteSignalTrustReset computes a Signal fingerprint and replaces an
+// existing trusted record after caller-supplied approval metadata passes.
+func ExecuteSignalTrustReset(
+	ctx context.Context,
+	req sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput],
+) (*sdk.TypedStepResult[*contracts.SignalTrustResetOutput], error) {
+	_ = ctx
+	if req.Input == nil {
+		return nil, fmt.Errorf("signal trust reset: missing input")
+	}
+	if req.Input.GetReasonRef() == "" {
+		return nil, fmt.Errorf("signal trust reset: reason_ref is required")
+	}
+	store, err := lookupSignalTrustStore(firstNonEmpty(req.Config.GetStoreRef(), req.Input.GetTrustRef()))
+	if err != nil {
+		return nil, fmt.Errorf("signal trust reset: %w", err)
+	}
+	policy := firstNonEmpty(req.Input.GetPolicy(), req.Config.GetPolicy(), signalTrustPolicyRequireExisting)
+	version := firstNonZero(req.Input.GetVersion(), req.Config.GetVersion())
+	iterations := firstNonZero(req.Input.GetIterations(), req.Config.GetIterations())
+	display, scannableHex, err := computeSignalFingerprint("signal trust reset", version, iterations, req.Input.GetLocalId(), req.Input.GetLocalKey(), req.Input.GetRemoteId(), req.Input.GetRemoteKey())
+	if err != nil {
+		return nil, err
+	}
+
+	result, err := store.reset(signalTrustResetRequest{
+		trustRef:          req.Input.GetTrustRef(),
+		localID:           req.Input.GetLocalId(),
+		remoteID:          req.Input.GetRemoteId(),
+		display:           display,
+		scannableHex:      scannableHex,
+		policy:            policy,
+		reasonRef:         req.Input.GetReasonRef(),
+		previousRecordRef: req.Input.GetPreviousRecordRef(),
+		allowBootstrap:    req.Config.GetAllowBootstrap() || req.Input.GetAllowBootstrap(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.SignalTrustResetOutput]{
+		Output: &contracts.SignalTrustResetOutput{
+			Trusted:           result.trusted,
+			Status:            result.status,
+			TrustRef:          result.record.TrustRef,
+			RecordRef:         result.record.RecordRef,
+			PreviousRecordRef: result.previousRecordRef,
+			Rotated:           result.rotated,
+			ReasonRef:         result.record.ReasonRef,
+			FingerprintSha256: result.record.FingerprintSHA256,
+		},
+	}, nil
+}
+
 func matchSignalTrustExpected(policy, display, scannableHex, expectedDisplay, expectedScannableHex string) (bool, bool, error) {
 	if policy != signalTrustPolicyPinExpected {
 		return false, false, nil
