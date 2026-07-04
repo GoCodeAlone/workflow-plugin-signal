@@ -53,6 +53,9 @@ var signalStepTypes = []string{
 	"step.signal_session_prepare",
 	"step.signal_encrypt",
 	"step.signal_decrypt",
+	"step.signal_sender_certificate_issue",
+	"step.signal_sender_seal",
+	"step.signal_sender_unseal",
 	"step.signal_fingerprint",
 	"step.signal_account_keys",
 	"step.signal_username_link_create",
@@ -201,6 +204,30 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			&contracts.SignalDecryptConfig{},
 			&contracts.SignalDecryptInput{},
 			ExecuteSignalDecrypt,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_sender_certificate_issue":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.SenderCertificateIssueConfig{},
+			&contracts.SenderCertificateIssueInput{},
+			ExecuteSignalSenderCertificateIssue,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_sender_seal":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.SenderSealConfig{},
+			&contracts.SenderSealInput{},
+			ExecuteSignalSenderSeal,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_sender_unseal":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.SenderUnsealConfig{},
+			&contracts.SenderUnsealInput{},
+			ExecuteSignalSenderUnseal,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_fingerprint":
@@ -545,6 +572,9 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_session_prepare", pkg+"SessionPrepareConfig", pkg+"SessionPrepareInput", pkg+"SessionPrepareOutput"),
 			stepContract("step.signal_encrypt", pkg+"SignalEncryptConfig", pkg+"SignalEncryptInput", pkg+"SignalEncryptOutput"),
 			stepContract("step.signal_decrypt", pkg+"SignalDecryptConfig", pkg+"SignalDecryptInput", pkg+"SignalDecryptOutput"),
+			stepContract("step.signal_sender_certificate_issue", pkg+"SenderCertificateIssueConfig", pkg+"SenderCertificateIssueInput", pkg+"SenderCertificateIssueOutput"),
+			stepContract("step.signal_sender_seal", pkg+"SenderSealConfig", pkg+"SenderSealInput", pkg+"SenderSealOutput"),
+			stepContract("step.signal_sender_unseal", pkg+"SenderUnsealConfig", pkg+"SenderUnsealInput", pkg+"SenderUnsealOutput"),
 			stepContract("step.signal_fingerprint", pkg+"SignalFingerprintConfig", pkg+"SignalFingerprintInput", pkg+"SignalFingerprintOutput"),
 			stepContract("step.signal_account_keys", pkg+"AccountKeysConfig", pkg+"AccountKeysInput", pkg+"AccountKeysOutput"),
 			stepContract("step.signal_username_link_create", pkg+"UsernameLinkCreateConfig", pkg+"UsernameLinkCreateInput", pkg+"UsernameLinkCreateOutput"),

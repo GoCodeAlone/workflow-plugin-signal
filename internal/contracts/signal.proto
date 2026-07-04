@@ -188,6 +188,83 @@ message SignalDecryptOutput {
   bytes plaintext = 3;
 }
 
+message SenderCertificateIssueConfig {
+  string identity_ref = 1;
+  int64 ttl_seconds = 2;
+  uint32 server_key_id = 3;
+  string sender_uuid = 4;
+  string sender_e164 = 5;
+}
+
+message SenderCertificateIssueInput {
+  string identity_ref = 1;
+  int64 ttl_seconds = 2;
+  uint32 server_key_id = 3;
+  string sender_uuid = 4;
+  string sender_e164 = 5;
+}
+
+message SenderCertificateIssueOutput {
+  bytes trust_root_public_key = 1;
+  bytes server_certificate = 2;
+  bytes sender_certificate = 3;
+  string sender_id = 4;
+  uint32 sender_device_id = 5;
+  int64 expires_at_unix = 6;
+}
+
+message SealedSenderMessage {
+  string recipient_id = 1;
+  uint32 recipient_device_id = 2;
+  string version = 3;
+  string content_hint = 4;
+  bytes sealed_message = 5;
+}
+
+message SenderSealConfig {
+  string identity_ref = 1;
+  string version = 2;
+  string content_hint = 3;
+}
+
+message SenderSealInput {
+  string identity_ref = 1;
+  SignalEnvelope envelope = 2;
+  bytes sender_certificate = 3;
+  string recipient_identity_key = 4;
+  string version = 5;
+  string content_hint = 6;
+  bytes group_id = 7;
+}
+
+message SenderSealOutput {
+  SealedSenderMessage sealed_message = 1;
+  uint32 sealed_message_size = 2;
+}
+
+message SenderUnsealConfig {
+  string identity_ref = 1;
+  string required_principal = 2;
+}
+
+message SenderUnsealInput {
+  string identity_ref = 1;
+  string principal = 2;
+  SealedSenderMessage sealed_message = 3;
+  bytes trust_root_public_key = 4;
+}
+
+message SenderUnsealOutput {
+  bool denied = 1;
+  string error = 2;
+  SignalEnvelope envelope = 3;
+  string sender_id = 4;
+  uint32 sender_device_id = 5;
+  string content_hint = 6;
+  bytes group_id = 7;
+  bytes sender_certificate = 8;
+}
+
 message EnvelopeStoreConfig {
   string store_ref = 1;
   string backend = 2;

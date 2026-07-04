@@ -50,3 +50,4 @@ WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$RO
 WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-custody.yaml"
 WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-service-dryrun.yaml"
 WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-public-prekeys.yaml"
+WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-sealed-sender.yaml"
