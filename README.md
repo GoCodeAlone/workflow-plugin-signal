@@ -30,6 +30,7 @@ make install-local
 - `step.signal_decrypt` - decrypt an inbound Signal session envelope after the configured principal gate passes.
 - `step.signal_sender_certificate_issue` - issue a local/app-managed sealed-sender certificate for a registered identity.
 - `step.signal_sender_seal` - wrap a Signal session envelope in sealed-sender wire bytes without exposing sender id in the transport message.
+- `step.signal_sender_seal_fanout` - wrap multiple recipient-specific Signal session envelopes in sealed-sender wire bytes for app-managed group fanout.
 - `step.signal_sender_unseal` - unseal sender-sealed bytes, validate the sender certificate, and restore the Signal session envelope after the configured principal gate passes.
 - `step.signal_outbox_enqueue` - queue a ciphertext envelope with sender, recipient, custody, authorization, and message refs.
 - `step.signal_outbox_claim` - claim a queued outbox envelope for host transport without exposing plaintext.
@@ -131,16 +132,19 @@ does not contact the official Signal service, implement one-time pre-key
 depletion, package a browser SDK, implement live cloud object storage, provide
 SQL backends, or solve intake abuse controls.
 
-`step.signal_sender_certificate_issue`, `step.signal_sender_seal`, and
-`step.signal_sender_unseal` expose Signal sealed-sender wire bytes for Workflow
-applications that need sender metadata minimization on untrusted app transport.
-Certificate issuance is local/app-managed fixture material: it creates a local
-trust root and server signer for private Workflow app flows. It is not official
-Signal service certificate issuance, account login, linked-device automation,
-or delivery through the official Signal app. The seal step wraps an existing
-`SignalEnvelope` ciphertext and emits only recipient routing plus opaque sealed
-bytes; the sender id/device is restored only after the recipient unseals and
-validates the embedded sender certificate.
+`step.signal_sender_certificate_issue`, `step.signal_sender_seal`,
+`step.signal_sender_seal_fanout`, and `step.signal_sender_unseal` expose Signal
+sealed-sender wire bytes for Workflow applications that need sender metadata
+minimization on untrusted app transport. Certificate issuance is
+local/app-managed fixture material: it creates a local trust root and server
+signer for private Workflow app flows. It is not official Signal service
+certificate issuance, account login, linked-device automation, or delivery
+through the official Signal app. The seal steps wrap existing `SignalEnvelope`
+ciphertexts and emit only recipient routing plus opaque sealed bytes; the sender
+id/device is restored only after the recipient unseals and validates the
+embedded sender certificate. Fanout seals each recipient's already encrypted
+session envelope independently and returns an all-or-nothing message list. It is
+not Signal group sender-key crypto and does not create a shared group ratchet.
 
 `signal.envelope_store` keeps queued outbox and inbox payloads as Signal
 ciphertext plus redacted routing metadata. The memory backend is intended for
@@ -189,6 +193,9 @@ available for pipeline execution, or after installing the plugin into the host's
 normal plugin path.
 `testdata/pipelines/signal-public-prekeys.yaml` validates the public-intake
 publish/resolve contract against the same locally built external plugin.
+`testdata/pipelines/signal-sealed-sender.yaml` validates both single-recipient
+sealed sender and two-recipient sealed-sender fanout shape through the same
+external plugin boundary.
 
 Official Signal service registration, linked-device, send, and receive steps
 support deterministic `libsignal-service-go/fake` clients and host-supplied

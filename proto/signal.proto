@@ -242,6 +242,40 @@ message SenderSealOutput {
   uint32 sealed_message_size = 2;
 }
 
+message SenderFanoutRecipient {
+  string recipient_ref = 1;
+  SignalEnvelope envelope = 2;
+  string recipient_identity_key = 3;
+}
+
+message SenderSealFanoutConfig {
+  string identity_ref = 1;
+  string version = 2;
+  string content_hint = 3;
+}
+
+message SenderSealFanoutInput {
+  string identity_ref = 1;
+  bytes sender_certificate = 2;
+  repeated SenderFanoutRecipient recipients = 3;
+  string version = 4;
+  string content_hint = 5;
+  bytes group_id = 6;
+}
+
+message SenderSealFanoutMessage {
+  string recipient_ref = 1;
+  SealedSenderMessage sealed_message = 2;
+  uint32 sealed_message_size = 3;
+  uint32 recipient_index = 4;
+}
+
+message SenderSealFanoutOutput {
+  repeated SenderSealFanoutMessage messages = 1;
+  uint32 message_count = 2;
+  uint32 sealed_message_total_size = 3;
+}
+
 message SenderUnsealConfig {
   string identity_ref = 1;
   string required_principal = 2;

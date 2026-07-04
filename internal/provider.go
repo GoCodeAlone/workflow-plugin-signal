@@ -55,6 +55,7 @@ var signalStepTypes = []string{
 	"step.signal_decrypt",
 	"step.signal_sender_certificate_issue",
 	"step.signal_sender_seal",
+	"step.signal_sender_seal_fanout",
 	"step.signal_sender_unseal",
 	"step.signal_fingerprint",
 	"step.signal_account_keys",
@@ -220,6 +221,14 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			&contracts.SenderSealConfig{},
 			&contracts.SenderSealInput{},
 			ExecuteSignalSenderSeal,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_sender_seal_fanout":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.SenderSealFanoutConfig{},
+			&contracts.SenderSealFanoutInput{},
+			ExecuteSignalSenderSealFanout,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_sender_unseal":
@@ -574,6 +583,7 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_decrypt", pkg+"SignalDecryptConfig", pkg+"SignalDecryptInput", pkg+"SignalDecryptOutput"),
 			stepContract("step.signal_sender_certificate_issue", pkg+"SenderCertificateIssueConfig", pkg+"SenderCertificateIssueInput", pkg+"SenderCertificateIssueOutput"),
 			stepContract("step.signal_sender_seal", pkg+"SenderSealConfig", pkg+"SenderSealInput", pkg+"SenderSealOutput"),
+			stepContract("step.signal_sender_seal_fanout", pkg+"SenderSealFanoutConfig", pkg+"SenderSealFanoutInput", pkg+"SenderSealFanoutOutput"),
 			stepContract("step.signal_sender_unseal", pkg+"SenderUnsealConfig", pkg+"SenderUnsealInput", pkg+"SenderUnsealOutput"),
 			stepContract("step.signal_fingerprint", pkg+"SignalFingerprintConfig", pkg+"SignalFingerprintInput", pkg+"SignalFingerprintOutput"),
 			stepContract("step.signal_account_keys", pkg+"AccountKeysConfig", pkg+"AccountKeysInput", pkg+"AccountKeysOutput"),
