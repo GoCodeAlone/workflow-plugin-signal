@@ -47,6 +47,7 @@ fi
 
 rm -rf "$PLUGIN_DIR/$PLUGIN_NAME"
 mkdir -p "$PLUGIN_DIR/$PLUGIN_NAME"
+rm -rf "$ROOT/.wfctl/trust-reset-objects"
 
 (cd "$ROOT" && GOWORK=off go build \
   -ldflags "-X github.com/GoCodeAlone/workflow-plugin-signal/internal.Version=${VERSION:-0.0.0}" \

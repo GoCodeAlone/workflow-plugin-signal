@@ -656,6 +656,7 @@ type SignalTrustStoreConfig struct {
 	AuthHeaderEnv            string                 `protobuf:"bytes,11,opt,name=auth_header_env,json=authHeaderEnv,proto3" json:"auth_header_env,omitempty"`
 	RequestTimeoutMs         uint32                 `protobuf:"varint,12,opt,name=request_timeout_ms,json=requestTimeoutMs,proto3" json:"request_timeout_ms,omitempty"`
 	AllowInsecureHttp        bool                   `protobuf:"varint,13,opt,name=allow_insecure_http,json=allowInsecureHttp,proto3" json:"allow_insecure_http,omitempty"`
+	AllowObjectStoreBackend  bool                   `protobuf:"varint,14,opt,name=allow_object_store_backend,json=allowObjectStoreBackend,proto3" json:"allow_object_store_backend,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -777,6 +778,13 @@ func (x *SignalTrustStoreConfig) GetRequestTimeoutMs() uint32 {
 func (x *SignalTrustStoreConfig) GetAllowInsecureHttp() bool {
 	if x != nil {
 		return x.AllowInsecureHttp
+	}
+	return false
+}
+
+func (x *SignalTrustStoreConfig) GetAllowObjectStoreBackend() bool {
+	if x != nil {
+		return x.AllowObjectStoreBackend
 	}
 	return false
 }
@@ -13638,7 +13646,7 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\adisplay\x18\x02 \x01(\tR\adisplay\x12#\n" +
 	"\rscannable_hex\x18\x03 \x01(\tR\fscannableHex\x12'\n" +
 	"\x0fmatched_display\x18\x04 \x01(\bR\x0ematchedDisplay\x12+\n" +
-	"\x11matched_scannable\x18\x05 \x01(\bR\x10matchedScannable\"\xa2\x04\n" +
+	"\x11matched_scannable\x18\x05 \x01(\bR\x10matchedScannable\"\xdf\x04\n" +
 	"\x16SignalTrustStoreConfig\x12\x1b\n" +
 	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12\x18\n" +
 	"\abackend\x18\x02 \x01(\tR\abackend\x12!\n" +
@@ -13654,7 +13662,8 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	" \x01(\tR\x0eauthHeaderName\x12&\n" +
 	"\x0fauth_header_env\x18\v \x01(\tR\rauthHeaderEnv\x12,\n" +
 	"\x12request_timeout_ms\x18\f \x01(\rR\x10requestTimeoutMs\x12.\n" +
-	"\x13allow_insecure_http\x18\r \x01(\bR\x11allowInsecureHttp\"\xea\x01\n" +
+	"\x13allow_insecure_http\x18\r \x01(\bR\x11allowInsecureHttp\x12;\n" +
+	"\x1aallow_object_store_backend\x18\x0e \x01(\bR\x17allowObjectStoreBackend\"\xea\x01\n" +
 	"\x18SignalTrustObserveConfig\x12\x1b\n" +
 	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12\x16\n" +
 	"\x06policy\x18\x02 \x01(\tR\x06policy\x12\x18\n" +

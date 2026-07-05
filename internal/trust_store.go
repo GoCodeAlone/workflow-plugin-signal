@@ -24,6 +24,7 @@ const (
 	signalTrustBackendMemory    = "memory"
 	signalTrustBackendLocalFile = "local_file"
 	signalTrustBackendHTTP      = "http"
+	signalTrustBackendObject    = "object_store"
 	signalTrustSchemaVersion    = 1
 
 	defaultSignalTrustHTTPTimeout = 5 * time.Second
@@ -82,6 +83,13 @@ type signalTrustSnapshot struct {
 	StoreRef      string                     `json:"store_ref"`
 	Checksum      string                     `json:"checksum"`
 	State         signalTrustSnapshotStateV1 `json:"state"`
+}
+
+type signalTrustObject struct {
+	SchemaVersion int                  `json:"schema_version"`
+	Backend       string               `json:"backend"`
+	StoreRef      string               `json:"store_ref"`
+	Snapshot      *signalTrustSnapshot `json:"snapshot"`
 }
 
 type signalTrustSnapshotStateV1 struct {
@@ -174,6 +182,16 @@ func (m *signalTrustStoreModule) Init() error {
 		if cfg.GetProductionPolicy() && !cfg.GetAllowProductionLocalFile() {
 			return fmt.Errorf("signal trust store: production policy rejects local_file backend")
 		}
+	case signalTrustBackendObject:
+		if !cfg.GetAllowObjectStoreBackend() {
+			return fmt.Errorf("signal trust store: object_store backend requires allow_object_store_backend")
+		}
+		if cfg.GetStoragePath() == "" {
+			return fmt.Errorf("signal trust store: storage_path is required")
+		}
+		if cfg.GetProductionPolicy() {
+			return fmt.Errorf("signal trust store: production policy rejects object_store backend")
+		}
 	case signalTrustBackendHTTP:
 		parsed, client, err := signalTrustHTTPConfig(cfg)
 		if err != nil {
@@ -208,7 +226,7 @@ func (m *signalTrustStoreModule) Init() error {
 		records:   map[string]*signalTrustRecord{},
 		events:    []*signalTrustEvent{},
 	}
-	if backend == signalTrustBackendLocalFile {
+	if backend == signalTrustBackendLocalFile || backend == signalTrustBackendObject {
 		if err := store.load(); err != nil {
 			return err
 		}
@@ -457,6 +475,8 @@ func (s *signalTrustStore) load() error {
 	switch s.backend {
 	case signalTrustBackendLocalFile:
 		return s.loadLocalFile()
+	case signalTrustBackendObject:
+		return s.loadObjectStore()
 	case signalTrustBackendHTTP:
 		return s.loadHTTP(context.Background())
 	default:
@@ -480,6 +500,68 @@ func (s *signalTrustStore) loadLocalFile() error {
 		return fmt.Errorf("signal trust store: validate storage: %w", err)
 	}
 	return nil
+}
+
+func (s *signalTrustStore) loadObjectStore() error {
+	root := filepath.Join(s.path, "trust")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return fmt.Errorf("signal trust store: create object store dir: %w", err)
+	}
+	var loaded bool
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || entry.Name() != "snapshot.json" {
+			return nil
+		}
+		object, err := s.readObjectStoreSnapshot(path)
+		if err != nil {
+			return err
+		}
+		if object.StoreRef != s.ref {
+			return nil
+		}
+		if loaded {
+			return fmt.Errorf("signal trust store: object store contains duplicate snapshot for %q", safeSignalTrustRefForError(s.ref))
+		}
+		if path != s.objectStoreSnapshotPath() {
+			return fmt.Errorf("signal trust store: object key mismatch for %q", safeSignalTrustRefForError(s.ref))
+		}
+		if object.Snapshot == nil {
+			return fmt.Errorf("signal trust store: object snapshot is required")
+		}
+		if err := s.applySnapshot(*object.Snapshot); err != nil {
+			return err
+		}
+		loaded = true
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("signal trust store: read object store: %w", err)
+	}
+	return nil
+}
+
+func (s *signalTrustStore) readObjectStoreSnapshot(path string) (*signalTrustObject, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("signal trust store: read object %q: %w", filepath.Base(path), err)
+	}
+	var object signalTrustObject
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return nil, fmt.Errorf("signal trust store: decode object %q: %w", filepath.Base(path), err)
+	}
+	if object.SchemaVersion != signalTrustSchemaVersion {
+		return nil, fmt.Errorf("signal trust store: unsupported object version %d", object.SchemaVersion)
+	}
+	if object.Backend != signalTrustBackendObject {
+		return nil, fmt.Errorf("signal trust store: object backend=%q, want %q", object.Backend, signalTrustBackendObject)
+	}
+	if object.StoreRef == "" {
+		return nil, fmt.Errorf("signal trust store: object store_ref is required")
+	}
+	return &object, nil
 }
 
 func (s *signalTrustStore) applySnapshot(snapshot signalTrustSnapshot) error {
@@ -511,6 +593,8 @@ func (s *signalTrustStore) persistLocked() error {
 	switch s.backend {
 	case signalTrustBackendLocalFile:
 		return s.persistLocalFileLocked()
+	case signalTrustBackendObject:
+		return s.persistObjectStoreLocked()
 	case signalTrustBackendHTTP:
 		return s.persistHTTPLocked(context.Background())
 	default:
@@ -555,6 +639,40 @@ func (s *signalTrustStore) persistLocalFileLocked() error {
 		return fmt.Errorf("signal trust store: replace storage: %w", err)
 	}
 	return nil
+}
+
+func (s *signalTrustStore) persistObjectStoreLocked() error {
+	snapshot, err := s.snapshotLocked()
+	if err != nil {
+		return err
+	}
+	object := signalTrustObject{
+		SchemaVersion: signalTrustSchemaVersion,
+		Backend:       signalTrustBackendObject,
+		StoreRef:      s.ref,
+		Snapshot:      snapshot,
+	}
+	raw, err := json.MarshalIndent(object, "", "  ")
+	if err != nil {
+		return fmt.Errorf("signal trust store: encode object: %w", err)
+	}
+	objectPath := s.objectStoreSnapshotPath()
+	if err := os.MkdirAll(filepath.Dir(objectPath), 0o700); err != nil {
+		return fmt.Errorf("signal trust store: create object dir: %w", err)
+	}
+	tmp := objectPath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return fmt.Errorf("signal trust store: write object temp: %w", err)
+	}
+	if err := os.Rename(tmp, objectPath); err != nil {
+		return fmt.Errorf("signal trust store: replace object: %w", err)
+	}
+	return nil
+}
+
+func (s *signalTrustStore) objectStoreSnapshotPath() string {
+	sum := sha256.Sum256([]byte(s.ref))
+	return filepath.Join(s.path, "trust", hex.EncodeToString(sum[:]), "snapshot.json")
 }
 
 func (s *signalTrustStore) auditLocked(entry signalTrustAuditEntry) error {
