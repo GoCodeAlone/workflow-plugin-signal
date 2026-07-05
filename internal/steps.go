@@ -309,6 +309,99 @@ func ExecuteSignalTrustPolicyCheck(
 	return &sdk.TypedStepResult[*contracts.SignalTrustPolicyCheckOutput]{Output: output}, nil
 }
 
+// ExecuteSignalTrustPolicyCheckBatch evaluates multiple stored trust refs as one
+// application gate before fanout, room send, queue, or transport work.
+func ExecuteSignalTrustPolicyCheckBatch(
+	ctx context.Context,
+	req sdk.TypedStepRequest[*contracts.SignalTrustPolicyCheckBatchConfig, *contracts.SignalTrustPolicyCheckBatchInput],
+) (*sdk.TypedStepResult[*contracts.SignalTrustPolicyCheckBatchOutput], error) {
+	_ = ctx
+	if req.Input == nil {
+		return nil, fmt.Errorf("signal trust policy check batch: missing input")
+	}
+	if len(req.Input.GetSubjects()) == 0 {
+		return nil, fmt.Errorf("signal trust policy check batch: at least one check is required")
+	}
+	storeRef := firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef())
+	store, err := lookupSignalTrustStore(storeRef)
+	if err != nil {
+		return nil, fmt.Errorf("signal trust policy check batch: %w", err)
+	}
+
+	reportOnly := req.Input.GetReportOnly() || req.Config.GetReportOnly()
+	defaultAllowedStatuses := req.Input.GetAllowedLastStatuses()
+	if len(defaultAllowedStatuses) == 0 {
+		defaultAllowedStatuses = req.Config.GetAllowedLastStatuses()
+	}
+	defaultMaxAge := firstNonZero(req.Input.GetMaxLastObservedAgeSeconds(), req.Config.GetMaxLastObservedAgeSeconds())
+	defaultAllowLegacy := req.Input.GetAllowLegacyRecord() || req.Config.GetAllowLegacyRecord()
+
+	checks := make([]signalTrustPolicyCheckRequest, 0, len(req.Input.GetSubjects()))
+	for i, subject := range req.Input.GetSubjects() {
+		if subject == nil {
+			return nil, fmt.Errorf("signal trust policy check batch: subject %d is nil", i)
+		}
+		allowedStatuses := subject.GetAllowedLastStatuses()
+		if len(allowedStatuses) == 0 {
+			allowedStatuses = defaultAllowedStatuses
+		}
+		checks = append(checks, signalTrustPolicyCheckRequest{
+			trustRef:                  subject.GetTrustRef(),
+			requiredRecordRef:         subject.GetRequiredRecordRef(),
+			allowedLastStatuses:       allowedStatuses,
+			maxLastObservedAgeSeconds: firstNonZero(subject.GetMaxLastObservedAgeSeconds(), defaultMaxAge),
+			allowLegacyRecord:         subject.GetAllowLegacyRecord() || defaultAllowLegacy,
+		})
+	}
+	results, err := store.policyCheckBatch(checks)
+	if err != nil {
+		return nil, err
+	}
+
+	output := &contracts.SignalTrustPolicyCheckBatchOutput{
+		AllAllowed: true,
+		Decisions:  make([]*contracts.SignalTrustPolicyDecision, 0, len(results)),
+	}
+	var firstDenial *contracts.SignalTrustPolicyDecision
+	for _, result := range results {
+		decision := signalTrustPolicyDecisionOutput(result)
+		output.Decisions = append(output.Decisions, decision)
+		if decision.GetAllowed() {
+			output.AllowedCount++
+		} else {
+			output.AllAllowed = false
+			output.DeniedCount++
+			if firstDenial == nil {
+				firstDenial = decision
+			}
+		}
+	}
+	output.BatchPolicyRef = signalTrustPolicyBatchRef(storeRef, output.Decisions)
+	if firstDenial != nil && !reportOnly {
+		return nil, fmt.Errorf("signal trust policy check batch: %s: %s", firstDenial.GetTrustRef(), firstDenial.GetReason())
+	}
+	return &sdk.TypedStepResult[*contracts.SignalTrustPolicyCheckBatchOutput]{Output: output}, nil
+}
+
+func signalTrustPolicyDecisionOutput(result *signalTrustPolicyCheckResult) *contracts.SignalTrustPolicyDecision {
+	output := &contracts.SignalTrustPolicyDecision{
+		Allowed:            result.allowed,
+		Reason:             result.reason,
+		TrustRef:           result.trustRef,
+		LastObservedAtUnix: result.lastObservedAtUnix,
+		PolicyRef:          result.policyRef,
+	}
+	if result.record != nil {
+		output.TrustRef = result.record.TrustRef
+		output.RecordRef = result.record.RecordRef
+	}
+	if result.lastEvent != nil {
+		output.LastEventRef = result.lastEvent.EventRef
+		output.LastStatus = result.lastEvent.Status
+	}
+	return output
+}
+
 func matchSignalTrustExpected(policy, display, scannableHex, expectedDisplay, expectedScannableHex string) (bool, bool, error) {
 	if policy != signalTrustPolicyPinExpected {
 		return false, false, nil

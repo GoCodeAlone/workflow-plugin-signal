@@ -64,6 +64,7 @@ var signalStepTypes = []string{
 	"step.signal_trust_reset",
 	"step.signal_trust_history",
 	"step.signal_trust_policy_check",
+	"step.signal_trust_policy_check_batch",
 	"step.signal_account_keys",
 	"step.signal_username_artifact_prepare",
 	"step.signal_username_link_create",
@@ -297,6 +298,14 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			&contracts.SignalTrustPolicyCheckConfig{},
 			&contracts.SignalTrustPolicyCheckInput{},
 			ExecuteSignalTrustPolicyCheck,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_trust_policy_check_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.SignalTrustPolicyCheckBatchConfig{},
+			&contracts.SignalTrustPolicyCheckBatchInput{},
+			ExecuteSignalTrustPolicyCheckBatch,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_account_keys":
@@ -652,6 +661,7 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_trust_reset", pkg+"SignalTrustResetConfig", pkg+"SignalTrustResetInput", pkg+"SignalTrustResetOutput"),
 			stepContract("step.signal_trust_history", pkg+"SignalTrustHistoryConfig", pkg+"SignalTrustHistoryInput", pkg+"SignalTrustHistoryOutput"),
 			stepContract("step.signal_trust_policy_check", pkg+"SignalTrustPolicyCheckConfig", pkg+"SignalTrustPolicyCheckInput", pkg+"SignalTrustPolicyCheckOutput"),
+			stepContract("step.signal_trust_policy_check_batch", pkg+"SignalTrustPolicyCheckBatchConfig", pkg+"SignalTrustPolicyCheckBatchInput", pkg+"SignalTrustPolicyCheckBatchOutput"),
 			stepContract("step.signal_account_keys", pkg+"AccountKeysConfig", pkg+"AccountKeysInput", pkg+"AccountKeysOutput"),
 			stepContract("step.signal_username_artifact_prepare", pkg+"UsernameArtifactPrepareConfig", pkg+"UsernameArtifactPrepareInput", pkg+"UsernameArtifactPrepareOutput"),
 			stepContract("step.signal_username_link_create", pkg+"UsernameLinkCreateConfig", pkg+"UsernameLinkCreateInput", pkg+"UsernameLinkCreateOutput"),
