@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -645,6 +648,173 @@ func TestEnvelopeStoreObjectBackendRejectsTamperAndWrongObjectKey(t *testing.T) 
 	}
 }
 
+func TestEnvelopeStoreHTTPBackendRejectsUnsafeConfig(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	cases := map[string]struct {
+		cfg     *contracts.EnvelopeStoreConfig
+		wantErr string
+	}{
+		"requires endpoint": {
+			cfg: &contracts.EnvelopeStoreConfig{
+				StoreRef: "http-envelopes",
+				Backend:  "http",
+			},
+			wantErr: "endpoint_url",
+		},
+		"rejects userinfo": {
+			cfg: &contracts.EnvelopeStoreConfig{
+				StoreRef:    "http-envelopes",
+				Backend:     "http",
+				EndpointUrl: "https://user:pass@example.test",
+			},
+			wantErr: "userinfo",
+		},
+		"rejects plain http without opt-in": {
+			cfg: &contracts.EnvelopeStoreConfig{
+				StoreRef:    "http-envelopes",
+				Backend:     "http",
+				EndpointUrl: "http://localhost:18080",
+			},
+			wantErr: "allow_insecure_http",
+		},
+		"rejects non-local insecure http": {
+			cfg: &contracts.EnvelopeStoreConfig{
+				StoreRef:          "http-envelopes",
+				Backend:           "http",
+				EndpointUrl:       "http://example.test",
+				AllowInsecureHttp: true,
+			},
+			wantErr: "non-local",
+		},
+		"requires auth pair": {
+			cfg: &contracts.EnvelopeStoreConfig{
+				StoreRef:       "http-envelopes",
+				Backend:        "http",
+				EndpointUrl:    "https://store.example.test",
+				AuthHeaderName: "X-Signal-Envelope-Store",
+			},
+			wantErr: "auth_header_name and auth_header_env",
+		},
+		"caps timeout": {
+			cfg: &contracts.EnvelopeStoreConfig{
+				StoreRef:         "http-envelopes",
+				Backend:          "http",
+				EndpointUrl:      "https://store.example.test",
+				RequestTimeoutMs: 61000,
+			},
+			wantErr: "request_timeout_ms",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := newEnvelopeStoreModule("http-envelopes", tc.cfg)
+			if err == nil {
+				t.Fatal("newEnvelopeStoreModule succeeded")
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %q, want %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestEnvelopeStoreHTTPBackendPersistsWithAuthAndCAS(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	fake := newEnvelopeHTTPStoreFake(t, "secret-token")
+	t.Setenv("SIGNAL_ENVELOPE_STORE_TOKEN", "secret-token")
+	cfg := &contracts.EnvelopeStoreConfig{
+		StoreRef:          "http-envelopes",
+		Backend:           "http",
+		EndpointUrl:       fake.server.URL,
+		AllowInsecureHttp: true,
+		AuthHeaderName:    "X-Signal-Envelope-Store",
+		AuthHeaderEnv:     "SIGNAL_ENVELOPE_STORE_TOKEN",
+		RetentionLimit:    8,
+	}
+	first, err := newEnvelopeStoreModule("http-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new first store: %v", err)
+	}
+	if err := first.Init(); err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	queued := enqueueEnvelopeForLifecycleTest(t, "http-envelopes", "http-queued", "http-queued-ciphertext")
+	assertHTTPEnvelopeSnapshotDoesNotContain(t, fake, "private workflow message")
+	if fake.authSeen == 0 {
+		t.Fatal("fake HTTP store did not observe auth header")
+	}
+
+	resetServiceTestState()
+	second, err := newEnvelopeStoreModule("http-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new second store: %v", err)
+	}
+	if err := second.Init(); err != nil {
+		t.Fatalf("second init: %v", err)
+	}
+	claimed, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "http-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: queued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/restart",
+			LeaseId:     "http-lease-restart",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim after HTTP reload: %v", err)
+	}
+	if !bytes.Equal(claimed.Output.GetEnvelope().GetCiphertext(), []byte("http-queued-ciphertext")) {
+		t.Fatalf("claimed ciphertext after HTTP reload = %+v", claimed.Output.GetEnvelope())
+	}
+
+	fake.forceConflict = true
+	_, err = ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: "http-envelopes"},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:   claimed.Output.GetEnvelopeRef(),
+			LeaseRef:      claimed.Output.GetLeaseRef(),
+			ReleasedByRef: "worker://signal/outbox",
+			LastErrorRef:  "error://http/conflict",
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "generation conflict") {
+		t.Fatalf("release conflict error = %v, want generation conflict", err)
+	}
+	if !fake.previousGenerationMatched {
+		t.Fatal("fake HTTP store did not observe previous_generation_ref CAS")
+	}
+}
+
+func TestEnvelopeStoreHTTPBackendRejectsAuthAndMalformedSnapshots(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	fake := newEnvelopeHTTPStoreFake(t, "secret-token")
+	cfg := &contracts.EnvelopeStoreConfig{
+		StoreRef:          "http-envelopes",
+		Backend:           "http",
+		EndpointUrl:       fake.server.URL,
+		AllowInsecureHttp: true,
+		AuthHeaderName:    "X-Signal-Envelope-Store",
+		AuthHeaderEnv:     "SIGNAL_ENVELOPE_STORE_TOKEN",
+	}
+	authModule, err := newEnvelopeStoreModule("http-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new auth store: %v", err)
+	}
+	if err := authModule.Init(); err == nil || !strings.Contains(err.Error(), "auth_header_env") {
+		t.Fatalf("missing auth init error = %v, want auth_header_env", err)
+	}
+
+	t.Setenv("SIGNAL_ENVELOPE_STORE_TOKEN", "secret-token")
+	fake.malformedSnapshot = true
+	malformedModule, err := newEnvelopeStoreModule("http-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new malformed store: %v", err)
+	}
+	if err := malformedModule.Init(); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("malformed init error = %v, want checksum", err)
+	}
+}
+
 func TestEnvelopeStoreSQLiteBackendPersistsLifecycleState(t *testing.T) {
 	t.Cleanup(resetServiceTestState)
 	storagePath := filepath.Join(t.TempDir(), "envelopes.db")
@@ -875,5 +1045,91 @@ func assertObjectEnvelopeStoreDoesNotContain(t *testing.T, storagePath string, d
 	}
 	if !strings.Contains(string(raw), `"backend": "object_store"`) || !strings.Contains(string(raw), `"checksum": "sha256:`) {
 		t.Fatalf("object envelope snapshot missing backend/checksum metadata: %s", raw)
+	}
+}
+
+type envelopeHTTPStoreFake struct {
+	server                    *httptest.Server
+	token                     string
+	snapshot                  json.RawMessage
+	generationRef             string
+	forceConflict             bool
+	malformedSnapshot         bool
+	authSeen                  int
+	previousGenerationMatched bool
+}
+
+func newEnvelopeHTTPStoreFake(t *testing.T, token string) *envelopeHTTPStoreFake {
+	t.Helper()
+	f := &envelopeHTTPStoreFake{token: token}
+	f.server = httptest.NewServer(http.HandlerFunc(f.handle))
+	t.Cleanup(f.server.Close)
+	return f
+}
+
+func (f *envelopeHTTPStoreFake) handle(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Signal-Envelope-Store") != f.token {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	f.authSeen++
+	if r.URL.Path != "/snapshot" || r.URL.Query().Get("store_ref") != "http-envelopes" {
+		http.NotFound(w, r)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		w.Header().Set("Content-Type", "application/json")
+		if f.malformedSnapshot {
+			_, _ = w.Write([]byte(`{"status":"ok","generation_ref":"bad","snapshot":{"schema_version":1,"store_ref":"http-envelopes","checksum":"sha256:bad","state":{"version":1,"outbox":{},"inbox":{}}}}`))
+			return
+		}
+		if len(f.snapshot) == 0 {
+			_, _ = w.Write([]byte(`{"status":"not_found","generation_ref":""}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"ok","generation_ref":` + quoteJSON(f.generationRef) + `,"snapshot":` + string(f.snapshot) + `}`))
+	case http.MethodPut:
+		var req struct {
+			StoreRef              string          `json:"store_ref"`
+			PreviousGenerationRef string          `json:"previous_generation_ref"`
+			Snapshot              json.RawMessage `json:"snapshot"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		if req.StoreRef != "http-envelopes" {
+			http.Error(w, "wrong store", http.StatusBadRequest)
+			return
+		}
+		if req.PreviousGenerationRef == f.generationRef {
+			f.previousGenerationMatched = true
+		}
+		if f.forceConflict || req.PreviousGenerationRef != f.generationRef {
+			http.Error(w, "generation conflict", http.StatusConflict)
+			return
+		}
+		f.snapshot = append(f.snapshot[:0], req.Snapshot...)
+		f.generationRef = "generation-1"
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","generation_ref":"generation-1"}`))
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func assertHTTPEnvelopeSnapshotDoesNotContain(t *testing.T, fake *envelopeHTTPStoreFake, disallowed ...string) {
+	t.Helper()
+	if len(fake.snapshot) == 0 {
+		t.Fatal("fake HTTP store has no snapshot")
+	}
+	for _, value := range disallowed {
+		if strings.Contains(string(fake.snapshot), value) {
+			t.Fatalf("HTTP envelope snapshot exposed %q: %s", value, fake.snapshot)
+		}
+	}
+	if !strings.Contains(string(fake.snapshot), `"checksum":"sha256:`) {
+		t.Fatalf("HTTP envelope snapshot missing checksum: %s", fake.snapshot)
 	}
 }

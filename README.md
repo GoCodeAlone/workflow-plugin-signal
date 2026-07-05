@@ -82,7 +82,7 @@ make install-local
 ## Modules
 
 - `signal.identity_store` - in-memory identity, pre-key, and session state for local composition and conformance tests.
-- `signal.envelope_store` - memory or explicit local-file ciphertext queues for outbox/inbox application flows.
+- `signal.envelope_store` - memory, explicit local-file, SQLite, local object-store, or host-managed HTTP ciphertext queues for outbox/inbox application flows.
 - `signal.space` - typed configuration surface for binding encrypted spaces to rooms/eventbus.
 - `signal.official_service_boundary` - typed disabled/test-double boundary for selected upstream service wire shapes.
 - `signal.service_transport` - registered fake, sandbox, or approval-gated live transport boundary.
@@ -230,11 +230,22 @@ ciphertext envelopes and refs. The `sqlite` backend is also explicit opt-in via
 `allow_sqlite_backend: true`, requires `storage_path`, stores the same
 ciphertext-only queue snapshot in a local SQLite database, and is rejected under
 production policy mode until a managed database adapter has its own credential,
-migration, and scenario proof. Outbox workers claim an envelope, then either
-release it for retry with `last_error_ref` metadata or ack it after downstream
-admission; acked envelopes are terminal and cannot be reclaimed. Inbox decrypt
-requires both custody and authorization refs before it delegates to the local
-Signal decrypt primitive.
+migration, and scenario proof. The `object_store` backend is an explicit local
+object-store emulator for scenarios and host composition tests. It requires
+`allow_object_store_backend: true` and `storage_path`, writes one
+checksum-protected snapshot object under a hash-derived key, reloads after
+restart, rejects tampered or wrong-key objects, and is rejected under production
+policy mode until a live cloud adapter has separate credential and scenario
+proof. The `http` backend delegates the same checksum-protected snapshot to a
+host-managed service. It requires `endpoint_url`, rejects URL userinfo, rejects
+plain `http://` unless `allow_insecure_http: true` is set for local loopback
+fixtures, optionally sends an auth header from `auth_header_env` to
+`auth_header_name`, and uses `generation_ref` compare-and-set writes so stale
+app instances cannot silently overwrite newer queue state. Outbox workers claim
+an envelope, then either release it for retry with `last_error_ref` metadata or
+ack it after downstream admission; acked envelopes are terminal and cannot be
+reclaimed. Inbox decrypt requires both custody and authorization refs before it
+delegates to the local Signal decrypt primitive.
 
 `step.signal_blob_encrypt` and `step.signal_blob_decrypt` provide a local
 hybrid attachment pattern for Workflow apps. Blob bytes are encrypted with
