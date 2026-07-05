@@ -257,6 +257,161 @@ func TestSignalTrustStoreRejectsCorruptLocalFileAndProductionLocalFile(t *testin
 	}
 }
 
+func TestSignalTrustStoreObjectBackendRejectsUnsafeConfig(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	storeRoot := filepath.Join(t.TempDir(), "objects")
+
+	for _, tc := range []struct {
+		name string
+		cfg  *contracts.SignalTrustStoreConfig
+	}{
+		{
+			name: "requires allow flag",
+			cfg: &contracts.SignalTrustStoreConfig{
+				StoreRef:    "trust-main",
+				Backend:     "object_store",
+				StoragePath: storeRoot,
+			},
+		},
+		{
+			name: "requires storage path",
+			cfg: &contracts.SignalTrustStoreConfig{
+				StoreRef:                "trust-main",
+				Backend:                 "object_store",
+				AllowObjectStoreBackend: true,
+			},
+		},
+		{
+			name: "production rejects local object store",
+			cfg: &contracts.SignalTrustStoreConfig{
+				StoreRef:                "trust-main",
+				Backend:                 "object_store",
+				StoragePath:             storeRoot,
+				AllowObjectStoreBackend: true,
+				ProductionPolicy:        true,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			module := newSignalTrustStoreModule("trust-main", tc.cfg)
+			if err := module.Init(); err == nil {
+				t.Fatal("unsafe object trust store config succeeded")
+			}
+		})
+	}
+}
+
+func TestSignalTrustStoreObjectBackendPersistsReloadsAndRejectsChangedKey(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	storeRoot := filepath.Join(t.TempDir(), "objects")
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:                "trust-main",
+		Backend:                 "object_store",
+		StoragePath:             storeRoot,
+		AllowObjectStoreBackend: true,
+	})
+
+	first := observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "trust_on_first_use")
+	if first.Output.GetStatus() != "new_trust" {
+		t.Fatalf("first status = %q", first.Output.GetStatus())
+	}
+	objects := signalTrustObjectStoreFilesForTest(t, storeRoot)
+	if len(objects) != 1 {
+		t.Fatalf("object store wrote %d objects, want 1: %v", len(objects), objects)
+	}
+	if strings.Contains(objects[0], "trust-main") {
+		t.Fatalf("object key leaked raw store ref: %s", objects[0])
+	}
+
+	resetSignalTrustStoresForTest(t)
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:                "trust-main",
+		Backend:                 "object_store",
+		StoragePath:             storeRoot,
+		AllowObjectStoreBackend: true,
+	})
+	second := observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "require_existing")
+	if second.Output.GetStatus() != "trusted" || second.Output.GetRecordRef() != first.Output.GetRecordRef() {
+		t.Fatalf("reload status/ref = %q/%q, want trusted/%q", second.Output.GetStatus(), second.Output.GetRecordRef(), first.Output.GetRecordRef())
+	}
+
+	_, err := ExecuteSignalTrustObserve(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustObserveConfig, *contracts.SignalTrustObserveInput]{
+		Config: &contracts.SignalTrustObserveConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustObserveInput("pair://tenant/user-a/user-b", trustTestChangedRemote, "reason://changed"),
+	})
+	if err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("expected changed trust error after object reload, got %v", err)
+	}
+}
+
+func TestSignalTrustStoreObjectBackendRejectsTamperAndWrongObjectKey(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	storeRoot := filepath.Join(t.TempDir(), "objects")
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:                "trust-main",
+		Backend:                 "object_store",
+		StoragePath:             storeRoot,
+		AllowObjectStoreBackend: true,
+	})
+	observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "trust_on_first_use")
+	objects := signalTrustObjectStoreFilesForTest(t, storeRoot)
+	if len(objects) != 1 {
+		t.Fatalf("object store wrote %d objects, want 1: %v", len(objects), objects)
+	}
+
+	raw, err := os.ReadFile(objects[0])
+	if err != nil {
+		t.Fatalf("read trust object: %v", err)
+	}
+	tampered := bytes.Replace(raw, []byte("pair://tenant/user-a/user-b"), []byte("pair://tenant/user-x/user-y"), 1)
+	if bytes.Equal(tampered, raw) {
+		t.Fatal("test fixture did not tamper trust object")
+	}
+	if err := os.WriteFile(objects[0], tampered, 0o600); err != nil {
+		t.Fatalf("write tampered trust object: %v", err)
+	}
+	resetSignalTrustStoresForTest(t)
+	module := newSignalTrustStoreModule("trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:                "trust-main",
+		Backend:                 "object_store",
+		StoragePath:             storeRoot,
+		AllowObjectStoreBackend: true,
+	})
+	if err := module.Init(); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("expected checksum tamper error, got %v", err)
+	}
+
+	cleanRoot := filepath.Join(t.TempDir(), "objects-clean")
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:                "trust-main",
+		Backend:                 "object_store",
+		StoragePath:             cleanRoot,
+		AllowObjectStoreBackend: true,
+	})
+	observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "trust_on_first_use")
+	cleanObjects := signalTrustObjectStoreFilesForTest(t, cleanRoot)
+	if len(cleanObjects) != 1 {
+		t.Fatalf("clean object store wrote %d objects, want 1: %v", len(cleanObjects), cleanObjects)
+	}
+	wrongPath := filepath.Join(cleanRoot, "trust", strings.Repeat("0", 64), "snapshot.json")
+	if err := os.MkdirAll(filepath.Dir(wrongPath), 0o700); err != nil {
+		t.Fatalf("create wrong object dir: %v", err)
+	}
+	if err := os.Rename(cleanObjects[0], wrongPath); err != nil {
+		t.Fatalf("move trust object to wrong key: %v", err)
+	}
+	resetSignalTrustStoresForTest(t)
+	wrongKey := newSignalTrustStoreModule("trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:                "trust-main",
+		Backend:                 "object_store",
+		StoragePath:             cleanRoot,
+		AllowObjectStoreBackend: true,
+	})
+	if err := wrongKey.Init(); err == nil || !strings.Contains(err.Error(), "object key") {
+		t.Fatalf("expected object key mismatch error, got %v", err)
+	}
+}
+
 func TestSignalTrustStoreAuditsPersistentDecisions(t *testing.T) {
 	resetSignalTrustStoresForTest(t)
 	dir := t.TempDir()
@@ -688,4 +843,25 @@ func quoteJSON(s string) string {
 		panic(err)
 	}
 	return strings.TrimSpace(buf.String())
+}
+
+func signalTrustObjectStoreFilesForTest(t *testing.T, root string) []string {
+	t.Helper()
+	var objects []string
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if strings.HasSuffix(entry.Name(), ".json") {
+			objects = append(objects, path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk object store: %v", err)
+	}
+	return objects
 }

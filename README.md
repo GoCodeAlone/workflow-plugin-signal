@@ -127,6 +127,15 @@ composition tests. The `local_file` backend requires
 reloads after restart, rejects corrupt snapshots, and appends JSONL audit rows
 for persistent trust decisions. `production_policy: true` rejects `local_file`
 unless `allow_production_local_file: true` is explicitly set by the host. The
+`object_store` backend is a local object-store emulator for scenarios and host
+integration tests that need durable object-shaped trust custody before a live
+cloud adapter is approved. It requires `allow_object_store_backend: true` and
+`storage_path`, writes one checksum-protected trust snapshot object under a
+hash-derived key for the `store_ref`, reloads after restart, and rejects
+tampered snapshots or same-store objects found under the wrong key. It is
+always rejected under `production_policy: true`; production deployments should
+use the host-managed HTTP backend or a future approved storage adapter with its
+own credential, audit, and abuse-control boundary. The
 `http` backend delegates trust snapshot custody to a host-managed service. It
 requires `endpoint_url`, rejects URL userinfo, rejects plain `http://` unless
 `allow_insecure_http: true` is set for local loopback fixtures, optionally sends

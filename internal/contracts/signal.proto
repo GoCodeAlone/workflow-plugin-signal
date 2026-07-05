@@ -82,6 +82,7 @@ message SignalTrustStoreConfig {
   string auth_header_env = 11;
   uint32 request_timeout_ms = 12;
   bool allow_insecure_http = 13;
+  bool allow_object_store_backend = 14;
 }
 
 message SignalTrustObserveConfig {

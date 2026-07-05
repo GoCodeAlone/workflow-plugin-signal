@@ -28,7 +28,9 @@ modules:
     type: signal.trust_store
     config:
       store_ref: trust_store
-      backend: memory
+      backend: object_store
+      storage_path: .wfctl/trust-reset-objects
+      allow_object_store_backend: true
 
 pipelines:
   trust_reset:
