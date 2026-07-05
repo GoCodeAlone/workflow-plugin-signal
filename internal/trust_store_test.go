@@ -1,7 +1,10 @@
 package internal
 
 import (
+	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -304,6 +307,214 @@ func TestSignalTrustStoreAuditsPersistentDecisions(t *testing.T) {
 	}
 }
 
+func TestSignalTrustStoreHTTPBackendPersistsWithAuthAndCAS(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	t.Setenv("SIGNAL_TRUST_HTTP_TOKEN", "test-token")
+	backend := newTrustHTTPBackendFixture(t, "trust-main", "test-token")
+
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:          "trust-main",
+		Backend:           "http",
+		EndpointUrl:       backend.URL,
+		AuthHeaderName:    "Authorization",
+		AuthHeaderEnv:     "SIGNAL_TRUST_HTTP_TOKEN",
+		AllowInsecureHttp: true,
+		RequestTimeoutMs:  1000,
+	})
+
+	first := observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "trust_on_first_use")
+	if first.Output.GetStatus() != "new_trust" {
+		t.Fatalf("first status = %q", first.Output.GetStatus())
+	}
+	if backend.puts != 1 || backend.lastAuth != "test-token" {
+		t.Fatalf("backend puts/auth = %d/%q", backend.puts, backend.lastAuth)
+	}
+
+	resetSignalTrustStoresForTest(t)
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:          "trust-main",
+		Backend:           "http",
+		EndpointUrl:       backend.URL,
+		AuthHeaderName:    "Authorization",
+		AuthHeaderEnv:     "SIGNAL_TRUST_HTTP_TOKEN",
+		AllowInsecureHttp: true,
+		RequestTimeoutMs:  1000,
+	})
+	reloaded := observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "require_existing")
+	if reloaded.Output.GetStatus() != "trusted" || reloaded.Output.GetRecordRef() != first.Output.GetRecordRef() {
+		t.Fatalf("reloaded status/ref = %q/%q, want trusted/%q", reloaded.Output.GetStatus(), reloaded.Output.GetRecordRef(), first.Output.GetRecordRef())
+	}
+
+	backend.forceConflict = true
+	_, err := ExecuteSignalTrustReset(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput]{
+		Config: &contracts.SignalTrustResetConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustResetInput("pair://tenant/user-a/user-b", trustTestChangedRemote, "approval://reset", first.Output.GetRecordRef()),
+	})
+	if err == nil || !strings.Contains(err.Error(), "generation") {
+		t.Fatalf("expected generation conflict error, got %v", err)
+	}
+}
+
+func TestSignalTrustStoreHTTPBackendRejectsUnsafeConfigAndMalformedSnapshots(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	for name, cfg := range map[string]*contracts.SignalTrustStoreConfig{
+		"missing endpoint": {StoreRef: "trust-main", Backend: "http", AllowInsecureHttp: true},
+		"userinfo":         {StoreRef: "trust-main", Backend: "http", EndpointUrl: "https://user:pass@example.test"},
+		"plain http":       {StoreRef: "trust-main", Backend: "http", EndpointUrl: "http://example.test"},
+		"auth name only":   {StoreRef: "trust-main", Backend: "http", EndpointUrl: "https://example.test", AuthHeaderName: "Authorization"},
+		"auth env only":    {StoreRef: "trust-main", Backend: "http", EndpointUrl: "https://example.test", AuthHeaderEnv: "SIGNAL_TRUST_HTTP_TOKEN"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			module := newSignalTrustStoreModule("trust-main", cfg)
+			if err := module.Init(); err == nil {
+				t.Fatal("expected config error")
+			}
+		})
+	}
+
+	badBackend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"snapshot":{"store_ref":"wrong","schema_version":1,"checksum":"bad","state":{"records":{}}},"generation_ref":"g1"}`))
+	}))
+	t.Cleanup(badBackend.Close)
+	module := newSignalTrustStoreModule("trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:          "trust-main",
+		Backend:           "http",
+		EndpointUrl:       badBackend.URL,
+		AllowInsecureHttp: true,
+	})
+	if err := module.Init(); err == nil || !strings.Contains(err.Error(), "store_ref") {
+		t.Fatalf("expected malformed snapshot store_ref error, got %v", err)
+	}
+}
+
+func TestSignalTrustHistoryReturnsRedactedDurableEvents(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	storePath := filepath.Join(t.TempDir(), "trust.json")
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:       "trust-main",
+		Backend:        "local_file",
+		StoragePath:    storePath,
+		AllowLocalFile: true,
+	})
+
+	first := observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "trust_on_first_use")
+	observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "require_existing")
+	_, err := ExecuteSignalTrustObserve(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustObserveConfig, *contracts.SignalTrustObserveInput]{
+		Config: &contracts.SignalTrustObserveConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustObserveInput("pair://tenant/user-a/user-b", trustTestChangedRemote, "reason://changed"),
+	})
+	if err == nil {
+		t.Fatal("expected changed trust error")
+	}
+	reset, err := ExecuteSignalTrustReset(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput]{
+		Config: &contracts.SignalTrustResetConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustResetInput("pair://tenant/user-a/user-b", trustTestChangedRemote, "approval://reset", first.Output.GetRecordRef()),
+	})
+	if err != nil {
+		t.Fatalf("reset trust: %v", err)
+	}
+
+	history, err := ExecuteSignalTrustHistory(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustHistoryConfig, *contracts.SignalTrustHistoryInput]{
+		Config: &contracts.SignalTrustHistoryConfig{StoreRef: "trust-main", Limit: 10},
+		Input:  &contracts.SignalTrustHistoryInput{TrustRef: "pair://tenant/user-a/user-b", Statuses: []string{"changed", "reset", "trusted"}},
+	})
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if history.Output.GetCount() != 3 {
+		t.Fatalf("history count = %d, want 3: %+v", history.Output.GetCount(), history.Output.GetEvents())
+	}
+	statuses := make([]string, 0, len(history.Output.GetEvents()))
+	for _, event := range history.Output.GetEvents() {
+		statuses = append(statuses, event.GetStatus())
+		if event.GetTrustRef() != "pair://tenant/user-a/user-b" {
+			t.Fatalf("event trust_ref = %q", event.GetTrustRef())
+		}
+		if event.GetStatus() == "reset" && (event.GetPreviousRecordRef() != first.Output.GetRecordRef() || event.GetRecordRef() != reset.Output.GetRecordRef()) {
+			t.Fatalf("reset event refs = previous %q record %q", event.GetPreviousRecordRef(), event.GetRecordRef())
+		}
+	}
+	if strings.Join(statuses, ",") != "trusted,changed,reset" {
+		t.Fatalf("history statuses = %v", statuses)
+	}
+	rendered := protojson.Format(history.Output)
+	for _, forbidden := range []string{first.Output.GetDisplay(), first.Output.GetScannableHex(), trustTestLocalKey, trustTestRemoteKey, trustTestChangedRemote, "plaintext"} {
+		if forbidden != "" && strings.Contains(rendered, forbidden) {
+			t.Fatalf("history output leaked forbidden value %q: %s", forbidden, rendered)
+		}
+	}
+
+	resetSignalTrustStoresForTest(t)
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:       "trust-main",
+		Backend:        "local_file",
+		StoragePath:    storePath,
+		AllowLocalFile: true,
+	})
+	reloaded, err := ExecuteSignalTrustHistory(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustHistoryConfig, *contracts.SignalTrustHistoryInput]{
+		Config: &contracts.SignalTrustHistoryConfig{StoreRef: "trust-main", Limit: 10},
+		Input:  &contracts.SignalTrustHistoryInput{TrustRef: "pair://tenant/user-a/user-b", Statuses: []string{"reset"}},
+	})
+	if err != nil {
+		t.Fatalf("history after reload: %v", err)
+	}
+	if reloaded.Output.GetCount() != 1 || reloaded.Output.GetEvents()[0].GetStatus() != "reset" {
+		t.Fatalf("reloaded reset history = %+v", reloaded.Output.GetEvents())
+	}
+}
+
+func TestSignalTrustHistoryLoadsOldSnapshotWithoutEvents(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	storePath := filepath.Join(t.TempDir(), "trust.json")
+	state := signalTrustSnapshotStateV1{
+		Records: map[string]*signalTrustRecord{
+			"pair://tenant/user-a/user-b": {
+				TrustRef:            "pair://tenant/user-a/user-b",
+				RecordRef:           "signal-trust://old",
+				Display:             "123456",
+				ScannableHex:        "abcd",
+				FingerprintSHA256:   signalTrustFingerprintHash("123456", "abcd"),
+				FirstObservedAtUnix: 1700000000,
+				LastObservedAtUnix:  1700000000,
+			},
+		},
+	}
+	checksum, err := signalTrustChecksum("trust-main", state)
+	if err != nil {
+		t.Fatalf("checksum old snapshot: %v", err)
+	}
+	raw, err := json.Marshal(signalTrustSnapshot{
+		SchemaVersion: 1,
+		StoreRef:      "trust-main",
+		Checksum:      checksum,
+		State:         state,
+	})
+	if err != nil {
+		t.Fatalf("marshal old snapshot: %v", err)
+	}
+	if err := os.WriteFile(storePath, raw, 0o600); err != nil {
+		t.Fatalf("write old snapshot: %v", err)
+	}
+
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{
+		StoreRef:       "trust-main",
+		Backend:        "local_file",
+		StoragePath:    storePath,
+		AllowLocalFile: true,
+	})
+	history, err := ExecuteSignalTrustHistory(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustHistoryConfig, *contracts.SignalTrustHistoryInput]{
+		Config: &contracts.SignalTrustHistoryConfig{StoreRef: "trust-main"},
+		Input:  &contracts.SignalTrustHistoryInput{TrustRef: "pair://tenant/user-a/user-b"},
+	})
+	if err != nil {
+		t.Fatalf("history old snapshot: %v", err)
+	}
+	if history.Output.GetCount() != 0 {
+		t.Fatalf("old snapshot history count = %d, want 0", history.Output.GetCount())
+	}
+}
+
 func initTrustStoreForTest(t *testing.T, name string, cfg *contracts.SignalTrustStoreConfig) {
 	t.Helper()
 	module := newSignalTrustStoreModule(name, cfg)
@@ -357,4 +568,78 @@ func trustResetInput(trustRef, remoteKey, reasonRef, previousRecordRef string) *
 		ReasonRef:         reasonRef,
 		PreviousRecordRef: previousRecordRef,
 	}
+}
+
+type trustHTTPBackendFixture struct {
+	*httptest.Server
+	t             *testing.T
+	storeRef      string
+	authToken     string
+	snapshot      json.RawMessage
+	generationRef string
+	puts          int
+	lastAuth      string
+	forceConflict bool
+}
+
+func newTrustHTTPBackendFixture(t *testing.T, storeRef, authToken string) *trustHTTPBackendFixture {
+	t.Helper()
+	fixture := &trustHTTPBackendFixture{t: t, storeRef: storeRef, authToken: authToken}
+	fixture.Server = httptest.NewServer(http.HandlerFunc(fixture.handle))
+	t.Cleanup(fixture.Close)
+	return fixture
+}
+
+func (f *trustHTTPBackendFixture) handle(w http.ResponseWriter, r *http.Request) {
+	f.lastAuth = r.Header.Get("Authorization")
+	if f.authToken != "" && f.lastAuth != f.authToken {
+		http.Error(w, "missing auth", http.StatusUnauthorized)
+		return
+	}
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/snapshot":
+		if got := r.URL.Query().Get("store_ref"); got != f.storeRef {
+			http.Error(w, "wrong store", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if len(f.snapshot) == 0 {
+			_, _ = w.Write([]byte(`{"status":"not_found","generation_ref":""}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"ok","generation_ref":` + quoteJSON(f.generationRef) + `,"snapshot":` + string(f.snapshot) + `}`))
+	case r.Method == http.MethodPut && r.URL.Path == "/snapshot":
+		var req struct {
+			StoreRef              string          `json:"store_ref"`
+			PreviousGenerationRef string          `json:"previous_generation_ref"`
+			Snapshot              json.RawMessage `json:"snapshot"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		if req.StoreRef != f.storeRef {
+			http.Error(w, "wrong store", http.StatusBadRequest)
+			return
+		}
+		if f.forceConflict || req.PreviousGenerationRef != f.generationRef {
+			http.Error(w, "generation conflict", http.StatusConflict)
+			return
+		}
+		f.puts++
+		f.snapshot = append(f.snapshot[:0], req.Snapshot...)
+		f.generationRef = "generation-1"
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","generation_ref":"generation-1"}`))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func quoteJSON(s string) string {
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(s); err != nil {
+		panic(err)
+	}
+	return strings.TrimSpace(buf.String())
 }

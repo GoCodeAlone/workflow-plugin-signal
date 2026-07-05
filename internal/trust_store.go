@@ -1,10 +1,16 @@
 package internal
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +23,11 @@ import (
 const (
 	signalTrustBackendMemory    = "memory"
 	signalTrustBackendLocalFile = "local_file"
+	signalTrustBackendHTTP      = "http"
+	signalTrustSchemaVersion    = 1
+
+	defaultSignalTrustHTTPTimeout = 5 * time.Second
+	maxSignalTrustHTTPTimeout     = 60 * time.Second
 
 	signalTrustPolicyTOFU            = "trust_on_first_use"
 	signalTrustPolicyRequireExisting = "require_existing"
@@ -37,13 +48,19 @@ type signalTrustStoreModule struct {
 }
 
 type signalTrustStore struct {
-	ref       string
-	backend   string
-	path      string
-	auditPath string
+	ref            string
+	backend        string
+	path           string
+	auditPath      string
+	endpointURL    *url.URL
+	authHeaderName string
+	authHeaderEnv  string
+	httpClient     *http.Client
+	generationRef  string
 
 	mu      sync.Mutex
 	records map[string]*signalTrustRecord
+	events  []*signalTrustEvent
 }
 
 type signalTrustSnapshot struct {
@@ -55,6 +72,7 @@ type signalTrustSnapshot struct {
 
 type signalTrustSnapshotStateV1 struct {
 	Records map[string]*signalTrustRecord `json:"records"`
+	Events  []*signalTrustEvent           `json:"events,omitempty"`
 }
 
 type signalTrustRecord struct {
@@ -80,6 +98,35 @@ type signalTrustAuditEntry struct {
 	Policy            string `json:"policy"`
 	ReasonRef         string `json:"reason_ref,omitempty"`
 	AtUnix            int64  `json:"at_unix"`
+}
+
+type signalTrustEvent struct {
+	EventRef          string `json:"event_ref"`
+	StoreRef          string `json:"store_ref"`
+	TrustRef          string `json:"trust_ref,omitempty"`
+	RecordRef         string `json:"record_ref,omitempty"`
+	PreviousRecordRef string `json:"previous_record_ref,omitempty"`
+	Status            string `json:"status"`
+	Policy            string `json:"policy,omitempty"`
+	ReasonRef         string `json:"reason_ref,omitempty"`
+	AtUnix            int64  `json:"at_unix"`
+}
+
+type signalTrustHTTPSnapshotResponse struct {
+	Status        string               `json:"status"`
+	GenerationRef string               `json:"generation_ref"`
+	Snapshot      *signalTrustSnapshot `json:"snapshot,omitempty"`
+}
+
+type signalTrustHTTPPersistRequest struct {
+	StoreRef              string               `json:"store_ref"`
+	PreviousGenerationRef string               `json:"previous_generation_ref"`
+	Snapshot              *signalTrustSnapshot `json:"snapshot"`
+}
+
+type signalTrustHTTPPersistResponse struct {
+	Status        string `json:"status"`
+	GenerationRef string `json:"generation_ref"`
 }
 
 var (
@@ -113,6 +160,29 @@ func (m *signalTrustStoreModule) Init() error {
 		if cfg.GetProductionPolicy() && !cfg.GetAllowProductionLocalFile() {
 			return fmt.Errorf("signal trust store: production policy rejects local_file backend")
 		}
+	case signalTrustBackendHTTP:
+		parsed, client, err := signalTrustHTTPConfig(cfg)
+		if err != nil {
+			return fmt.Errorf("signal trust store: %w", err)
+		}
+		store := &signalTrustStore{
+			ref:            ref,
+			backend:        backend,
+			endpointURL:    parsed,
+			authHeaderName: strings.TrimSpace(cfg.GetAuthHeaderName()),
+			authHeaderEnv:  strings.TrimSpace(cfg.GetAuthHeaderEnv()),
+			httpClient:     client,
+			records:        map[string]*signalTrustRecord{},
+			events:         []*signalTrustEvent{},
+		}
+		if err := store.load(); err != nil {
+			return err
+		}
+		signalTrustStoresMu.Lock()
+		signalTrustStores[m.name] = store
+		signalTrustStores[ref] = store
+		signalTrustStoresMu.Unlock()
+		return nil
 	default:
 		return fmt.Errorf("signal trust store: unsupported backend %q", backend)
 	}
@@ -122,6 +192,7 @@ func (m *signalTrustStoreModule) Init() error {
 		path:      cfg.GetStoragePath(),
 		auditPath: firstNonEmpty(cfg.GetAuditPath(), cfg.GetStoragePath()+".audit.jsonl"),
 		records:   map[string]*signalTrustRecord{},
+		events:    []*signalTrustEvent{},
 	}
 	if backend == signalTrustBackendLocalFile {
 		if err := store.load(); err != nil {
@@ -176,9 +247,6 @@ func (s *signalTrustStore) observe(in signalTrustObserveRequest) (*signalTrustOb
 				LastObservedAtUnix:  now,
 			}
 			s.records[in.trustRef] = record
-			if err := s.persistLocked(); err != nil {
-				return nil, err
-			}
 			if err := s.auditLocked(signalTrustAuditEntry{StoreRef: s.ref, TrustRef: in.trustRef, RecordRef: record.RecordRef, Status: signalTrustStatusNewTrust, Policy: policy, ReasonRef: in.reasonRef, AtUnix: now}); err != nil {
 				return nil, err
 			}
@@ -202,9 +270,6 @@ func (s *signalTrustStore) observe(in signalTrustObserveRequest) (*signalTrustOb
 				LastObservedAtUnix:  now,
 			}
 			s.records[in.trustRef] = record
-			if err := s.persistLocked(); err != nil {
-				return nil, err
-			}
 			if err := s.auditLocked(signalTrustAuditEntry{StoreRef: s.ref, TrustRef: in.trustRef, RecordRef: record.RecordRef, Status: signalTrustStatusNewTrust, Policy: policy, ReasonRef: in.reasonRef, AtUnix: now}); err != nil {
 				return nil, err
 			}
@@ -221,9 +286,6 @@ func (s *signalTrustStore) observe(in signalTrustObserveRequest) (*signalTrustOb
 	record.Policy = policy
 	if in.reasonRef != "" {
 		record.ReasonRef = in.reasonRef
-	}
-	if err := s.persistLocked(); err != nil {
-		return nil, err
 	}
 	if err := s.auditLocked(signalTrustAuditEntry{StoreRef: s.ref, TrustRef: in.trustRef, RecordRef: record.RecordRef, Status: signalTrustStatusTrusted, Policy: policy, ReasonRef: in.reasonRef, AtUnix: now}); err != nil {
 		return nil, err
@@ -274,9 +336,6 @@ func (s *signalTrustStore) reset(in signalTrustResetRequest) (*signalTrustResetR
 		LastObservedAtUnix:  now,
 	}
 	s.records[in.trustRef] = record
-	if err := s.persistLocked(); err != nil {
-		return nil, err
-	}
 	if err := s.auditLocked(signalTrustAuditEntry{
 		StoreRef:          s.ref,
 		TrustRef:          in.trustRef,
@@ -349,7 +408,32 @@ type signalTrustResetResult struct {
 	rotated           bool
 }
 
+type signalTrustHistoryRequest struct {
+	trustRef      string
+	limit         uint32
+	statuses      []string
+	sinceEventRef string
+}
+
+type signalTrustHistoryResult struct {
+	events       []*signalTrustEvent
+	count        uint32
+	nextEventRef string
+	historyRef   string
+}
+
 func (s *signalTrustStore) load() error {
+	switch s.backend {
+	case signalTrustBackendLocalFile:
+		return s.loadLocalFile()
+	case signalTrustBackendHTTP:
+		return s.loadHTTP(context.Background())
+	default:
+		return nil
+	}
+}
+
+func (s *signalTrustStore) loadLocalFile() error {
 	raw, err := os.ReadFile(s.path)
 	if os.IsNotExist(err) {
 		return nil
@@ -361,8 +445,18 @@ func (s *signalTrustStore) load() error {
 	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		return fmt.Errorf("signal trust store: decode storage: %w", err)
 	}
-	if snapshot.SchemaVersion != 1 {
+	if err := s.applySnapshot(snapshot); err != nil {
+		return fmt.Errorf("signal trust store: validate storage: %w", err)
+	}
+	return nil
+}
+
+func (s *signalTrustStore) applySnapshot(snapshot signalTrustSnapshot) error {
+	if snapshot.SchemaVersion != signalTrustSchemaVersion {
 		return fmt.Errorf("signal trust store: unsupported storage version %d", snapshot.SchemaVersion)
+	}
+	if snapshot.StoreRef != s.ref {
+		return fmt.Errorf("signal trust store: store_ref mismatch")
 	}
 	expected, err := signalTrustChecksum(snapshot.StoreRef, snapshot.State)
 	if err != nil {
@@ -374,25 +468,48 @@ func (s *signalTrustStore) load() error {
 	if snapshot.State.Records == nil {
 		snapshot.State.Records = map[string]*signalTrustRecord{}
 	}
-	s.records = snapshot.State.Records
+	if snapshot.State.Events == nil {
+		snapshot.State.Events = []*signalTrustEvent{}
+	}
+	s.records = cloneSignalTrustRecords(snapshot.State.Records)
+	s.events = cloneSignalTrustEvents(snapshot.State.Events)
 	return nil
 }
 
 func (s *signalTrustStore) persistLocked() error {
-	if s.backend != signalTrustBackendLocalFile {
+	switch s.backend {
+	case signalTrustBackendLocalFile:
+		return s.persistLocalFileLocked()
+	case signalTrustBackendHTTP:
+		return s.persistHTTPLocked(context.Background())
+	default:
 		return nil
 	}
-	state := signalTrustSnapshotStateV1{Records: cloneSignalTrustRecords(s.records)}
+}
+
+func (s *signalTrustStore) snapshotLocked() (*signalTrustSnapshot, error) {
+	state := signalTrustSnapshotStateV1{
+		Records: cloneSignalTrustRecords(s.records),
+		Events:  cloneSignalTrustEvents(s.events),
+	}
 	checksum, err := signalTrustChecksum(s.ref, state)
 	if err != nil {
-		return fmt.Errorf("signal trust store: checksum storage: %w", err)
+		return nil, fmt.Errorf("signal trust store: checksum storage: %w", err)
 	}
-	raw, err := json.MarshalIndent(signalTrustSnapshot{
-		SchemaVersion: 1,
+	return &signalTrustSnapshot{
+		SchemaVersion: signalTrustSchemaVersion,
 		StoreRef:      s.ref,
 		Checksum:      checksum,
 		State:         state,
-	}, "", "  ")
+	}, nil
+}
+
+func (s *signalTrustStore) persistLocalFileLocked() error {
+	snapshot, err := s.snapshotLocked()
+	if err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
 		return fmt.Errorf("signal trust store: encode storage: %w", err)
 	}
@@ -410,15 +527,22 @@ func (s *signalTrustStore) persistLocked() error {
 }
 
 func (s *signalTrustStore) auditLocked(entry signalTrustAuditEntry) error {
+	event := s.appendEventLocked(entry)
+	if err := s.persistLocked(); err != nil {
+		return err
+	}
 	if s.backend != signalTrustBackendLocalFile {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(s.auditPath), 0o700); err != nil {
-		return fmt.Errorf("signal trust store: create audit dir: %w", err)
-	}
+	entry.RecordRef = event.RecordRef
+	entry.PreviousRecordRef = event.PreviousRecordRef
+	entry.AtUnix = event.AtUnix
 	raw, err := json.Marshal(entry)
 	if err != nil {
 		return fmt.Errorf("signal trust store: encode audit: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(s.auditPath), 0o700); err != nil {
+		return fmt.Errorf("signal trust store: create audit dir: %w", err)
 	}
 	f, err := os.OpenFile(s.auditPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
@@ -432,6 +556,244 @@ func (s *signalTrustStore) auditLocked(entry signalTrustAuditEntry) error {
 		return fmt.Errorf("signal trust store: close audit: %w", err)
 	}
 	return nil
+}
+
+func (s *signalTrustStore) appendEventLocked(entry signalTrustAuditEntry) *signalTrustEvent {
+	if entry.AtUnix == 0 {
+		entry.AtUnix = time.Now().Unix()
+	}
+	event := &signalTrustEvent{
+		StoreRef:          firstNonEmpty(entry.StoreRef, s.ref),
+		TrustRef:          entry.TrustRef,
+		RecordRef:         entry.RecordRef,
+		PreviousRecordRef: entry.PreviousRecordRef,
+		Status:            entry.Status,
+		Policy:            entry.Policy,
+		ReasonRef:         entry.ReasonRef,
+		AtUnix:            entry.AtUnix,
+	}
+	event.EventRef = signalTrustEventRef(event, len(s.events)+1)
+	s.events = append(s.events, event)
+	return event
+}
+
+func signalTrustHTTPConfig(cfg *contracts.SignalTrustStoreConfig) (*url.URL, *http.Client, error) {
+	rawEndpoint := strings.TrimSpace(cfg.GetEndpointUrl())
+	if rawEndpoint == "" {
+		return nil, nil, fmt.Errorf("http backend requires endpoint_url")
+	}
+	parsed, err := url.Parse(rawEndpoint)
+	if err != nil {
+		return nil, nil, fmt.Errorf("http backend endpoint_url is invalid: %w", err)
+	}
+	if parsed.Scheme == "" || parsed.Host == "" {
+		return nil, nil, fmt.Errorf("http backend endpoint_url requires scheme and host")
+	}
+	if parsed.User != nil {
+		return nil, nil, fmt.Errorf("http backend endpoint_url must not contain userinfo")
+	}
+	if parsed.Scheme != "https" && parsed.Scheme != "http" {
+		return nil, nil, fmt.Errorf("http backend endpoint_url scheme %q is unsupported", parsed.Scheme)
+	}
+	if parsed.Scheme == "http" {
+		if !cfg.GetAllowInsecureHttp() {
+			return nil, nil, fmt.Errorf("http backend endpoint_url uses http; set allow_insecure_http only for local fixtures")
+		}
+		if !signalTrustHTTPLocalHost(parsed.Hostname()) {
+			return nil, nil, fmt.Errorf("http backend endpoint_url uses http for non-local host")
+		}
+	}
+	if (strings.TrimSpace(cfg.GetAuthHeaderName()) == "") != (strings.TrimSpace(cfg.GetAuthHeaderEnv()) == "") {
+		return nil, nil, fmt.Errorf("http backend auth_header_name and auth_header_env must be set together")
+	}
+	timeout := defaultSignalTrustHTTPTimeout
+	if cfg.GetRequestTimeoutMs() != 0 {
+		timeout = time.Duration(cfg.GetRequestTimeoutMs()) * time.Millisecond
+	}
+	if timeout > maxSignalTrustHTTPTimeout {
+		return nil, nil, fmt.Errorf("http backend request_timeout_ms must be <= %d", maxSignalTrustHTTPTimeout.Milliseconds())
+	}
+	return parsed, &http.Client{Timeout: timeout}, nil
+}
+
+func signalTrustHTTPLocalHost(host string) bool {
+	host = strings.Trim(strings.ToLower(host), "[]")
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s *signalTrustStore) loadHTTP(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.httpSnapshotURL(), nil)
+	if err != nil {
+		return fmt.Errorf("signal trust store: build http load request: %w", err)
+	}
+	if err := s.authorizeHTTPRequest(req); err != nil {
+		return fmt.Errorf("signal trust store: %w", err)
+	}
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("signal trust store: http load snapshot: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return fmt.Errorf("signal trust store: read http snapshot: %w", err)
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("signal trust store: http load snapshot status %d", resp.StatusCode)
+	}
+	var out signalTrustHTTPSnapshotResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return fmt.Errorf("signal trust store: decode http snapshot: %w", err)
+	}
+	switch out.Status {
+	case "", "ok":
+		if out.Snapshot == nil {
+			if out.Status == "" {
+				return fmt.Errorf("signal trust store: http snapshot is required")
+			}
+			return fmt.Errorf("signal trust store: http snapshot status ok without snapshot")
+		}
+		if err := s.applySnapshot(*out.Snapshot); err != nil {
+			return err
+		}
+		s.generationRef = out.GenerationRef
+		return nil
+	case "not_found":
+		s.generationRef = out.GenerationRef
+		return nil
+	default:
+		return fmt.Errorf("signal trust store: http snapshot status %q", out.Status)
+	}
+}
+
+func (s *signalTrustStore) persistHTTPLocked(ctx context.Context) error {
+	snapshot, err := s.snapshotLocked()
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(signalTrustHTTPPersistRequest{
+		StoreRef:              s.ref,
+		PreviousGenerationRef: s.generationRef,
+		Snapshot:              snapshot,
+	})
+	if err != nil {
+		return fmt.Errorf("signal trust store: encode http snapshot: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, s.httpSnapshotURL(), bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("signal trust store: build http persist request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if err := s.authorizeHTTPRequest(req); err != nil {
+		return fmt.Errorf("signal trust store: %w", err)
+	}
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("signal trust store: http persist snapshot: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return fmt.Errorf("signal trust store: read http persist response: %w", err)
+	}
+	if resp.StatusCode == http.StatusConflict {
+		return fmt.Errorf("signal trust store: generation conflict")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("signal trust store: http persist snapshot status %d", resp.StatusCode)
+	}
+	var out signalTrustHTTPPersistResponse
+	if len(strings.TrimSpace(string(body))) > 0 {
+		if err := json.Unmarshal(body, &out); err != nil {
+			return fmt.Errorf("signal trust store: decode http persist response: %w", err)
+		}
+	}
+	if out.Status != "" && out.Status != "ok" {
+		return fmt.Errorf("signal trust store: http persist status %q", out.Status)
+	}
+	if out.GenerationRef != "" {
+		s.generationRef = out.GenerationRef
+	}
+	return nil
+}
+
+func (s *signalTrustStore) authorizeHTTPRequest(req *http.Request) error {
+	if s.authHeaderName == "" && s.authHeaderEnv == "" {
+		return nil
+	}
+	token := os.Getenv(s.authHeaderEnv)
+	if token == "" {
+		return fmt.Errorf("http backend auth_header_env %q is not set", s.authHeaderEnv)
+	}
+	req.Header.Set(s.authHeaderName, token)
+	return nil
+}
+
+func (s *signalTrustStore) httpSnapshotURL() string {
+	next := *s.endpointURL
+	next.Path = strings.TrimRight(next.Path, "/") + "/snapshot"
+	q := next.Query()
+	q.Set("store_ref", s.ref)
+	next.RawQuery = q.Encode()
+	return next.String()
+}
+
+func (s *signalTrustStore) history(in signalTrustHistoryRequest) (*signalTrustHistoryResult, error) {
+	limit := in.limit
+	if limit == 0 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	statusFilter := map[string]struct{}{}
+	for _, status := range in.statuses {
+		status = strings.TrimSpace(status)
+		if status != "" {
+			statusFilter[status] = struct{}{}
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	events := make([]*signalTrustEvent, 0, limit)
+	afterCursor := in.sinceEventRef == ""
+	for _, event := range s.events {
+		if !afterCursor {
+			if event.EventRef == in.sinceEventRef {
+				afterCursor = true
+			}
+			continue
+		}
+		if in.trustRef != "" && event.TrustRef != in.trustRef {
+			continue
+		}
+		if len(statusFilter) > 0 {
+			if _, ok := statusFilter[event.Status]; !ok {
+				continue
+			}
+		}
+		if uint32(len(events)) >= limit {
+			break
+		}
+		events = append(events, cloneSignalTrustEvent(event))
+	}
+	nextEventRef := ""
+	if len(events) > 0 {
+		nextEventRef = events[len(events)-1].EventRef
+	}
+	return &signalTrustHistoryResult{
+		events:       events,
+		count:        uint32(len(events)),
+		nextEventRef: nextEventRef,
+		historyRef:   signalTrustHistoryRef(s.ref, in.trustRef, events),
+	}, nil
 }
 
 func signalTrustChecksum(storeRef string, state signalTrustSnapshotStateV1) (string, error) {
@@ -460,6 +822,23 @@ func signalTrustFingerprintHash(display, scannableHex string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func signalTrustEventRef(event *signalTrustEvent, ordinal int) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%d\x00%d", event.StoreRef, event.TrustRef, event.Status, event.RecordRef, event.PreviousRecordRef, event.ReasonRef, event.AtUnix, ordinal)))
+	return "signal-trust-event://" + hex.EncodeToString(sum[:16])
+}
+
+func signalTrustHistoryRef(storeRef, trustRef string, events []*signalTrustEvent) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(storeRef))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(trustRef))
+	for _, event := range events {
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(event.EventRef))
+	}
+	return "signal-trust-history://" + hex.EncodeToString(h.Sum(nil)[:16])
+}
+
 func cloneSignalTrustRecord(in *signalTrustRecord) *signalTrustRecord {
 	if in == nil {
 		return nil
@@ -472,6 +851,24 @@ func cloneSignalTrustRecords(in map[string]*signalTrustRecord) map[string]*signa
 	out := make(map[string]*signalTrustRecord, len(in))
 	for k, v := range in {
 		out[k] = cloneSignalTrustRecord(v)
+	}
+	return out
+}
+
+func cloneSignalTrustEvent(in *signalTrustEvent) *signalTrustEvent {
+	if in == nil {
+		return nil
+	}
+	out := *in
+	return &out
+}
+
+func cloneSignalTrustEvents(in []*signalTrustEvent) []*signalTrustEvent {
+	out := make([]*signalTrustEvent, 0, len(in))
+	for _, event := range in {
+		if event != nil {
+			out = append(out, cloneSignalTrustEvent(event))
+		}
 	}
 	return out
 }

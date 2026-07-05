@@ -97,6 +97,20 @@ pipelines:
           policy: require_existing
           version: 1
           iterations: 5200
+      - name: history_input
+        type: step.set
+        config:
+          values:
+            trust_ref: "pair://{{ .tenant }}/{{ .sender }}/{{ .recipient }}"
+            statuses:
+              - new_trust
+              - reset
+              - trusted
+      - name: trust_history
+        type: step.signal_trust_history
+        config:
+          store_ref: trust_store
+          limit: 10
       - name: summary
         type: step.set
         config:
@@ -105,4 +119,5 @@ pipelines:
             reset_status: "{{ index .steps \"reset_trust\" \"status\" }}"
             rotated: "{{ index .steps \"reset_trust\" \"rotated\" }}"
             after_reset_status: "{{ index .steps \"after_reset_trust\" \"status\" }}"
+            history_count: "{{ index .steps \"trust_history\" \"count\" }}"
     on_error: stop

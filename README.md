@@ -42,6 +42,7 @@ make install-local
 - `step.signal_fingerprint_assert` - compute a Signal safety number and fail closed unless expected display or scannable fingerprint evidence matches.
 - `step.signal_trust_observe` - compute a Signal safety number, record first observation under explicit TOFU policy, and fail closed on changed or missing trust evidence.
 - `step.signal_trust_reset` - replace a stored trust record after caller-approved key rotation, with reason refs and optional previous-record compare-and-set.
+- `step.signal_trust_history` - query bounded, redacted trust decision history for app audit/support flows without returning raw safety-number evidence.
 - `step.signal_account_keys` - derive account entropy, SVR, backup, backup-id, and PIN hash keys.
 - `step.signal_username_artifact_prepare` - generate upstream-compatible username reservation hash artifacts and optional encrypted username-link payloads without creating username proofs.
 - `step.signal_username_link_create` - create an encrypted Signal username link payload.
@@ -87,7 +88,7 @@ make install-local
 - `signal.custody_store` - v2 custody-store contract with backend, KEK, schema, and storage metadata.
 - `signal.account_ref` - account/device/consent/audit refs bound to host custody for fake official-service tests.
 - `signal.public_prekey_directory` - local public intake directory for host-published pre-key bundles.
-- `signal.trust_store` - memory or explicit local-file safety-number trust store for application-managed TOFU and trust policy gates.
+- `signal.trust_store` - memory, explicit local-file, or host-managed HTTP safety-number trust store for application-managed TOFU and trust policy gates.
 - `trigger.signal_envelope` - typed trigger-module contract for encrypted envelope transports.
 - `trigger.signal_service_envelope` - typed trigger-module contract for service-envelope transports; no live stream is opened unless a host supplies an approved transport.
 
@@ -105,9 +106,10 @@ expected evidence or mismatches fail the step before downstream encryption,
 fanout, queueing, or transport steps run. It does not persist trust-on-first-use
 state, contact the official Signal service, or replace application authz.
 
-`signal.trust_store`, `step.signal_trust_observe`, and
-`step.signal_trust_reset` add restart-safe application trust policy over the
-same safety-number/scannable fingerprint computation. A host supplies
+`signal.trust_store`, `step.signal_trust_observe`,
+`step.signal_trust_reset`, and `step.signal_trust_history` add restart-safe
+application trust policy over the same safety-number/scannable fingerprint
+computation. A host supplies
 `trust_ref` from request, event, route, or CLI inputs; `trust_on_first_use`
 records the first observed fingerprint, `require_existing` accepts only an
 already recorded matching fingerprint, and `pin_expected` requires supplied
@@ -123,11 +125,21 @@ composition tests. The `local_file` backend requires
 `allow_local_file: true`, writes a checksum-protected JSON snapshot atomically,
 reloads after restart, rejects corrupt snapshots, and appends JSONL audit rows
 for persistent trust decisions. `production_policy: true` rejects `local_file`
-unless `allow_production_local_file: true` is explicitly set by the host. This
-primitive stores public trust evidence and refs only; it does not store private
-keys or plaintext, contact the official Signal service, link devices, register
-accounts, send or receive service messages, or interact with the official
-Signal app.
+unless `allow_production_local_file: true` is explicitly set by the host. The
+`http` backend delegates trust snapshot custody to a host-managed service. It
+requires `endpoint_url`, rejects URL userinfo, rejects plain `http://` unless
+`allow_insecure_http: true` is set for local loopback fixtures, optionally sends
+an auth header from `auth_header_env` to `auth_header_name`, and uses
+`generation_ref` compare-and-set snapshot writes so stale app instances cannot
+silently overwrite trust state. Redacted trust-history events are stored in the
+same checksum-protected snapshot and can be queried with
+`step.signal_trust_history` by `trust_ref`, status, limit, and cursor. History
+outputs contain refs, statuses, policy, reason refs, and timestamps only; they
+do not return raw display safety numbers, scannable fingerprints, identity key
+bytes, private keys, plaintext, ciphertext, service credentials, or auth
+headers. This primitive stores public trust evidence and refs only; it does not
+contact the official Signal service, link devices, register accounts, send or
+receive service messages, or interact with the official Signal app.
 
 `signal.public_prekey_directory` provides a public-intake directory for
 Workflow apps such as website contact forms, support intake, private reports,
