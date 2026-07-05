@@ -7,6 +7,7 @@ import (
 	"github.com/GoCodeAlone/workflow/plugin/external/sdk"
 
 	contracts "github.com/GoCodeAlone/workflow-plugin-signal/internal/contracts"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestSignalTrustPolicyCheckAllowsTrustedAndDeniesChanged(t *testing.T) {
@@ -43,6 +44,12 @@ func TestSignalTrustPolicyCheckAllowsTrustedAndDeniesChanged(t *testing.T) {
 	reportOnly := trustPolicyCheckForTest(t, &contracts.SignalTrustPolicyCheckInput{TrustRef: trustRef, ReportOnly: true})
 	if reportOnly.Output.GetAllowed() || reportOnly.Output.GetReason() != "last_status_denied" || reportOnly.Output.GetLastStatus() != "changed" {
 		t.Fatalf("report-only policy = %+v, want changed denial", reportOnly.Output)
+	}
+	rendered := protojson.Format(reportOnly.Output)
+	for _, leaked := range []string{"display", "scannable", trustTestRemoteKey, trustTestChangedRemote} {
+		if strings.Contains(rendered, leaked) {
+			t.Fatalf("policy output exposed raw identity evidence %q: %s", leaked, rendered)
+		}
 	}
 
 	reset, err := ExecuteSignalTrustReset(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput]{
