@@ -216,6 +216,50 @@ message SignalTrustPolicyCheckOutput {
   string policy_ref = 8;
 }
 
+message SignalTrustPolicyCheckBatchConfig {
+  string store_ref = 1;
+  repeated string allowed_last_statuses = 2;
+  uint32 max_last_observed_age_seconds = 3;
+  bool allow_legacy_record = 4;
+  bool report_only = 5;
+}
+
+message SignalTrustPolicySubject {
+  string trust_ref = 1;
+  string required_record_ref = 2;
+  repeated string allowed_last_statuses = 3;
+  uint32 max_last_observed_age_seconds = 4;
+  bool allow_legacy_record = 5;
+}
+
+message SignalTrustPolicyDecision {
+  bool allowed = 1;
+  string reason = 2;
+  string trust_ref = 3;
+  string record_ref = 4;
+  string last_event_ref = 5;
+  string last_status = 6;
+  int64 last_observed_at_unix = 7;
+  string policy_ref = 8;
+}
+
+message SignalTrustPolicyCheckBatchInput {
+  string store_ref = 1;
+  repeated SignalTrustPolicySubject subjects = 2;
+  repeated string allowed_last_statuses = 3;
+  uint32 max_last_observed_age_seconds = 4;
+  bool allow_legacy_record = 5;
+  bool report_only = 6;
+}
+
+message SignalTrustPolicyCheckBatchOutput {
+  repeated SignalTrustPolicyDecision decisions = 1;
+  bool all_allowed = 2;
+  uint32 allowed_count = 3;
+  uint32 denied_count = 4;
+  string batch_policy_ref = 5;
+}
+
 message SessionPrepareConfig {
   string identity_ref = 1;
 }

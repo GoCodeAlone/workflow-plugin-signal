@@ -127,6 +127,38 @@ pipelines:
             - trusted
             - reset
             - new_trust
+      - name: batch_policy_input
+        type: step.set
+        config:
+          values:
+            subjects:
+              - trust_ref: "pair://{{ .tenant }}/{{ .sender }}/{{ .recipient }}"
+                required_record_ref: "{{ index .steps \"after_reset_trust\" \"record_ref\" }}"
+      - name: batch_trust_policy
+        type: step.signal_trust_policy_check_batch
+        config:
+          store_ref: trust_store
+          allowed_last_statuses:
+            - trusted
+            - reset
+            - new_trust
+      - name: batch_report_input
+        type: step.set
+        config:
+          values:
+            subjects:
+              - trust_ref: "pair://{{ .tenant }}/{{ .sender }}/{{ .recipient }}"
+                required_record_ref: "{{ index .steps \"after_reset_trust\" \"record_ref\" }}"
+              - trust_ref: "pair://{{ .tenant }}/{{ .sender }}/missing-recipient"
+      - name: batch_trust_policy_report
+        type: step.signal_trust_policy_check_batch
+        config:
+          store_ref: trust_store
+          report_only: true
+          allowed_last_statuses:
+            - trusted
+            - reset
+            - new_trust
       - name: summary
         type: step.set
         config:
@@ -138,4 +170,7 @@ pipelines:
             history_count: "{{ index .steps \"trust_history\" \"count\" }}"
             policy_allowed: "{{ index .steps \"trust_policy\" \"allowed\" }}"
             policy_reason: "{{ index .steps \"trust_policy\" \"reason\" }}"
+            batch_policy_allowed: "{{ index .steps \"batch_trust_policy\" \"all_allowed\" }}"
+            batch_policy_count: "{{ index .steps \"batch_trust_policy\" \"allowed_count\" }}"
+            batch_report_denied: "{{ index .steps \"batch_trust_policy_report\" \"denied_count\" }}"
     on_error: stop

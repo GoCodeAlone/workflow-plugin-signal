@@ -48,6 +48,8 @@ const (
 	signalTrustPolicyReasonLegacyRecord               = "legacy_record"
 	signalTrustPolicyReasonLegacyRecordWithoutHistory = "legacy_record_without_history"
 	signalTrustPolicyReasonLastStatusDenied           = "last_status_denied"
+
+	signalTrustPolicyBatchMaxSubjects = 100
 )
 
 var defaultSignalTrustPolicyAllowedStatuses = []string{
@@ -463,6 +465,7 @@ type signalTrustPolicyCheckRequest struct {
 }
 
 type signalTrustPolicyCheckResult struct {
+	trustRef           string
 	allowed            bool
 	reason             string
 	record             *signalTrustRecord
@@ -969,27 +972,65 @@ func (s *signalTrustStore) policyCheck(in signalTrustPolicyCheckRequest) (*signa
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.policyCheckLocked(in, allowedStatuses, now), nil
+}
+
+func (s *signalTrustStore) policyCheckBatch(checks []signalTrustPolicyCheckRequest) ([]*signalTrustPolicyCheckResult, error) {
+	if len(checks) == 0 {
+		return nil, fmt.Errorf("signal trust policy check batch: at least one check is required")
+	}
+	if len(checks) > signalTrustPolicyBatchMaxSubjects {
+		return nil, fmt.Errorf("signal trust policy check batch: at most %d subjects are allowed", signalTrustPolicyBatchMaxSubjects)
+	}
+	normalizedStatuses := make([]map[string]struct{}, len(checks))
+	seen := make(map[string]struct{}, len(checks))
+	for i, check := range checks {
+		if check.trustRef == "" {
+			return nil, fmt.Errorf("signal trust policy check batch: subject %d trust_ref is required", i)
+		}
+		if _, ok := seen[check.trustRef]; ok {
+			return nil, fmt.Errorf("signal trust policy check batch: duplicate trust_ref %q", check.trustRef)
+		}
+		seen[check.trustRef] = struct{}{}
+		allowedStatuses, err := normalizeSignalTrustPolicyStatuses(check.allowedLastStatuses)
+		if err != nil {
+			return nil, err
+		}
+		normalizedStatuses[i] = allowedStatuses
+	}
+	now := time.Now().Unix()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	results := make([]*signalTrustPolicyCheckResult, 0, len(checks))
+	for i, check := range checks {
+		results = append(results, s.policyCheckLocked(check, normalizedStatuses[i], now))
+	}
+	return results, nil
+}
+
+func (s *signalTrustStore) policyCheckLocked(in signalTrustPolicyCheckRequest, allowedStatuses map[string]struct{}, now int64) *signalTrustPolicyCheckResult {
 	record := s.records[in.trustRef]
 	if record == nil {
-		return s.policyCheckResultLocked(in, nil, nil, false, signalTrustPolicyReasonMissing), nil
+		return s.policyCheckResultLocked(in, nil, nil, false, signalTrustPolicyReasonMissing)
 	}
 	if in.requiredRecordRef != "" && record.RecordRef != in.requiredRecordRef {
-		return s.policyCheckResultLocked(in, record, nil, false, signalTrustPolicyReasonRecordMismatch), nil
+		return s.policyCheckResultLocked(in, record, nil, false, signalTrustPolicyReasonRecordMismatch)
 	}
 	if in.maxLastObservedAgeSeconds > 0 && record.LastObservedAtUnix <= now-int64(in.maxLastObservedAgeSeconds) {
-		return s.policyCheckResultLocked(in, record, nil, false, signalTrustPolicyReasonStale), nil
+		return s.policyCheckResultLocked(in, record, nil, false, signalTrustPolicyReasonStale)
 	}
 	lastEvent := s.latestTrustEventLocked(in.trustRef)
 	if lastEvent == nil {
 		if !in.allowLegacyRecord {
-			return s.policyCheckResultLocked(in, record, nil, false, signalTrustPolicyReasonLegacyRecordWithoutHistory), nil
+			return s.policyCheckResultLocked(in, record, nil, false, signalTrustPolicyReasonLegacyRecordWithoutHistory)
 		}
-		return s.policyCheckResultLocked(in, record, nil, true, signalTrustPolicyReasonLegacyRecord), nil
+		return s.policyCheckResultLocked(in, record, nil, true, signalTrustPolicyReasonLegacyRecord)
 	}
 	if _, ok := allowedStatuses[lastEvent.Status]; !ok {
-		return s.policyCheckResultLocked(in, record, lastEvent, false, signalTrustPolicyReasonLastStatusDenied), nil
+		return s.policyCheckResultLocked(in, record, lastEvent, false, signalTrustPolicyReasonLastStatusDenied)
 	}
-	return s.policyCheckResultLocked(in, record, lastEvent, true, lastEvent.Status), nil
+	return s.policyCheckResultLocked(in, record, lastEvent, true, lastEvent.Status)
 }
 
 func (s *signalTrustStore) latestTrustEventLocked(trustRef string) *signalTrustEvent {
@@ -1015,6 +1056,7 @@ func (s *signalTrustStore) policyCheckResultLocked(in signalTrustPolicyCheckRequ
 		lastObservedAtUnix = record.LastObservedAtUnix
 	}
 	return &signalTrustPolicyCheckResult{
+		trustRef:           in.trustRef,
 		allowed:            allowed,
 		reason:             reason,
 		record:             clonedRecord,
@@ -1123,6 +1165,27 @@ func signalTrustPolicyRef(storeRef, trustRef string, record *signalTrustRecord, 
 		_, _ = h.Write([]byte{0})
 	}
 	return "signal-trust-policy://" + hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+func signalTrustPolicyBatchRef(storeRef string, decisions []*contracts.SignalTrustPolicyDecision) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(storeRef))
+	for _, decision := range decisions {
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(decision.GetTrustRef()))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(decision.GetRecordRef()))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(decision.GetLastEventRef()))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(decision.GetReason()))
+		if decision.GetAllowed() {
+			_, _ = h.Write([]byte{1})
+		} else {
+			_, _ = h.Write([]byte{0})
+		}
+	}
+	return "signal-trust-policy-batch://" + hex.EncodeToString(h.Sum(nil)[:16])
 }
 
 func safeSignalTrustRefForError(ref string) string {

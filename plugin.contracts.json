@@ -459,6 +459,14 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.SignalTrustPolicyCheckOutput",
       "type": "step.signal_trust_policy_check"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SignalTrustPolicyCheckBatchConfig",
+      "input": "workflow.plugins.signal.v1.SignalTrustPolicyCheckBatchInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SignalTrustPolicyCheckBatchOutput",
+      "type": "step.signal_trust_policy_check_batch"
     }
   ],
   "version": "v1"
