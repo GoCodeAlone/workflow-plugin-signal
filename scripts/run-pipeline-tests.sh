@@ -24,8 +24,14 @@ find_workflow_repo() {
   return 1
 }
 
+supports_pipeline_plugin_dir() {
+  local help
+  help="$("$1" pipeline run --help 2>&1 || true)"
+  printf '%s\n' "$help" | grep -q -- "-plugin-dir"
+}
+
 if [[ -z "$WFCTL" ]]; then
-  if command -v wfctl >/dev/null 2>&1 && wfctl pipeline run --help 2>&1 | grep -q -- "-plugin-dir"; then
+  if command -v wfctl >/dev/null 2>&1 && supports_pipeline_plugin_dir "$(command -v wfctl)"; then
     WFCTL="$(command -v wfctl)"
   elif WORKFLOW_REPO="$(find_workflow_repo)"; then
     mkdir -p "$ROOT/.wfctl/bin"
@@ -54,7 +60,7 @@ WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$RO
 WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-public-prekeys.yaml"
 WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-sealed-sender.yaml"
 WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" validate --plugin-dir "$PLUGIN_DIR" "$ROOT/testdata/pipelines/signal-trust-reset.yaml"
-if "$WFCTL" pipeline run --help 2>&1 | grep -q -- "-plugin-dir"; then
+if supports_pipeline_plugin_dir "$WFCTL"; then
   WFCTL_PLUGIN_DIR="$PLUGIN_DIR" "$WFCTL" pipeline run \
     -c "$ROOT/testdata/pipelines/signal-trust-reset.yaml" \
     -p trust_reset \

@@ -207,6 +207,57 @@ func ExecuteSignalTrustReset(
 	}, nil
 }
 
+// ExecuteSignalTrustHistory returns bounded, redacted trust decision history.
+func ExecuteSignalTrustHistory(
+	ctx context.Context,
+	req sdk.TypedStepRequest[*contracts.SignalTrustHistoryConfig, *contracts.SignalTrustHistoryInput],
+) (*sdk.TypedStepResult[*contracts.SignalTrustHistoryOutput], error) {
+	_ = ctx
+	if req.Input == nil {
+		req.Input = &contracts.SignalTrustHistoryInput{}
+	}
+	storeRef := firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef())
+	store, err := lookupSignalTrustStore(storeRef)
+	if err != nil {
+		return nil, fmt.Errorf("signal trust history: %w", err)
+	}
+	statuses := req.Input.GetStatuses()
+	if len(statuses) == 0 {
+		statuses = req.Config.GetStatuses()
+	}
+	result, err := store.history(signalTrustHistoryRequest{
+		trustRef:      req.Input.GetTrustRef(),
+		limit:         firstNonZero(req.Input.GetLimit(), req.Config.GetLimit()),
+		statuses:      statuses,
+		sinceEventRef: req.Input.GetSinceEventRef(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	events := make([]*contracts.SignalTrustHistoryEvent, 0, len(result.events))
+	for _, event := range result.events {
+		events = append(events, &contracts.SignalTrustHistoryEvent{
+			EventRef:          event.EventRef,
+			StoreRef:          event.StoreRef,
+			TrustRef:          event.TrustRef,
+			Status:            event.Status,
+			RecordRef:         event.RecordRef,
+			PreviousRecordRef: event.PreviousRecordRef,
+			ReasonRef:         event.ReasonRef,
+			Policy:            event.Policy,
+			AtUnix:            event.AtUnix,
+		})
+	}
+	return &sdk.TypedStepResult[*contracts.SignalTrustHistoryOutput]{
+		Output: &contracts.SignalTrustHistoryOutput{
+			Events:       events,
+			Count:        result.count,
+			NextEventRef: result.nextEventRef,
+			HistoryRef:   result.historyRef,
+		},
+	}, nil
+}
+
 func matchSignalTrustExpected(policy, display, scannableHex, expectedDisplay, expectedScannableHex string) (bool, bool, error) {
 	if policy != signalTrustPolicyPinExpected {
 		return false, false, nil

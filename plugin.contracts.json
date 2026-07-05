@@ -443,6 +443,14 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.SignalTrustResetOutput",
       "type": "step.signal_trust_reset"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SignalTrustHistoryConfig",
+      "input": "workflow.plugins.signal.v1.SignalTrustHistoryInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SignalTrustHistoryOutput",
+      "type": "step.signal_trust_history"
     }
   ],
   "version": "v1"

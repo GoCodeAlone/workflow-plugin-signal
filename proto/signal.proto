@@ -77,6 +77,11 @@ message SignalTrustStoreConfig {
   bool fail_on_corrupt = 6;
   bool production_policy = 7;
   bool allow_production_local_file = 8;
+  string endpoint_url = 9;
+  string auth_header_name = 10;
+  string auth_header_env = 11;
+  uint32 request_timeout_ms = 12;
+  bool allow_insecure_http = 13;
 }
 
 message SignalTrustObserveConfig {
@@ -146,6 +151,39 @@ message SignalTrustResetOutput {
   bool rotated = 6;
   string reason_ref = 7;
   string fingerprint_sha256 = 8;
+}
+
+message SignalTrustHistoryConfig {
+  string store_ref = 1;
+  uint32 limit = 2;
+  repeated string statuses = 3;
+}
+
+message SignalTrustHistoryInput {
+  string store_ref = 1;
+  string trust_ref = 2;
+  uint32 limit = 3;
+  repeated string statuses = 4;
+  string since_event_ref = 5;
+}
+
+message SignalTrustHistoryEvent {
+  string event_ref = 1;
+  string store_ref = 2;
+  string trust_ref = 3;
+  string status = 4;
+  string record_ref = 5;
+  string previous_record_ref = 6;
+  string reason_ref = 7;
+  string policy = 8;
+  int64 at_unix = 9;
+}
+
+message SignalTrustHistoryOutput {
+  repeated SignalTrustHistoryEvent events = 1;
+  uint32 count = 2;
+  string next_event_ref = 3;
+  string history_ref = 4;
 }
 
 message SessionPrepareConfig {
