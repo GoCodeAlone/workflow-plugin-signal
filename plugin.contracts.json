@@ -451,6 +451,14 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.SignalTrustHistoryOutput",
       "type": "step.signal_trust_history"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SignalTrustPolicyCheckConfig",
+      "input": "workflow.plugins.signal.v1.SignalTrustPolicyCheckInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SignalTrustPolicyCheckOutput",
+      "type": "step.signal_trust_policy_check"
     }
   ],
   "version": "v1"

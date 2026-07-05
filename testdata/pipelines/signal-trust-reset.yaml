@@ -111,6 +111,20 @@ pipelines:
         config:
           store_ref: trust_store
           limit: 10
+      - name: policy_input
+        type: step.set
+        config:
+          values:
+            trust_ref: "pair://{{ .tenant }}/{{ .sender }}/{{ .recipient }}"
+            required_record_ref: "{{ index .steps \"after_reset_trust\" \"record_ref\" }}"
+      - name: trust_policy
+        type: step.signal_trust_policy_check
+        config:
+          store_ref: trust_store
+          allowed_last_statuses:
+            - trusted
+            - reset
+            - new_trust
       - name: summary
         type: step.set
         config:
@@ -120,4 +134,6 @@ pipelines:
             rotated: "{{ index .steps \"reset_trust\" \"rotated\" }}"
             after_reset_status: "{{ index .steps \"after_reset_trust\" \"status\" }}"
             history_count: "{{ index .steps \"trust_history\" \"count\" }}"
+            policy_allowed: "{{ index .steps \"trust_policy\" \"allowed\" }}"
+            policy_reason: "{{ index .steps \"trust_policy\" \"reason\" }}"
     on_error: stop
