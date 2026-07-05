@@ -383,8 +383,12 @@ func TestSignalTrustStoreHTTPBackendRejectsUnsafeConfigAndMalformedSnapshots(t *
 		EndpointUrl:       badBackend.URL,
 		AllowInsecureHttp: true,
 	})
-	if err := module.Init(); err == nil || !strings.Contains(err.Error(), "store_ref") {
-		t.Fatalf("expected malformed snapshot store_ref error, got %v", err)
+	if err := module.Init(); err == nil ||
+		!strings.Contains(err.Error(), "store_ref") ||
+		!strings.Contains(err.Error(), "trust-main") ||
+		!strings.Contains(err.Error(), "wrong") ||
+		strings.Contains(err.Error(), "bad") {
+		t.Fatalf("expected safe store_ref mismatch details, got %v", err)
 	}
 }
 
@@ -512,6 +516,48 @@ func TestSignalTrustHistoryLoadsOldSnapshotWithoutEvents(t *testing.T) {
 	}
 	if history.Output.GetCount() != 0 {
 		t.Fatalf("old snapshot history count = %d, want 0", history.Output.GetCount())
+	}
+}
+
+func TestSignalTrustHistoryRejectsUnknownCursorButAcceptsFilteredCursor(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{StoreRef: "trust-main"})
+
+	observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "trust_on_first_use")
+	observeTrustForTest(t, "trust-main", "pair://tenant/user-a/user-b", trustTestRemoteKey, "require_existing")
+
+	allHistory, err := ExecuteSignalTrustHistory(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustHistoryConfig, *contracts.SignalTrustHistoryInput]{
+		Config: &contracts.SignalTrustHistoryConfig{StoreRef: "trust-main", Limit: 10},
+		Input:  &contracts.SignalTrustHistoryInput{TrustRef: "pair://tenant/user-a/user-b"},
+	})
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if allHistory.Output.GetCount() < 2 {
+		t.Fatalf("history count = %d, want at least 2", allHistory.Output.GetCount())
+	}
+
+	_, err = ExecuteSignalTrustHistory(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustHistoryConfig, *contracts.SignalTrustHistoryInput]{
+		Config: &contracts.SignalTrustHistoryConfig{StoreRef: "trust-main"},
+		Input:  &contracts.SignalTrustHistoryInput{SinceEventRef: "signal-trust-event://missing"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "unknown since_event_ref") {
+		t.Fatalf("expected unknown cursor error, got %v", err)
+	}
+
+	filtered, err := ExecuteSignalTrustHistory(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustHistoryConfig, *contracts.SignalTrustHistoryInput]{
+		Config: &contracts.SignalTrustHistoryConfig{StoreRef: "trust-main"},
+		Input: &contracts.SignalTrustHistoryInput{
+			TrustRef:      "pair://tenant/other-a/other-b",
+			SinceEventRef: allHistory.Output.GetEvents()[0].GetEventRef(),
+			Statuses:      []string{"reset"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("filtered cursor should be accepted: %v", err)
+	}
+	if filtered.Output.GetCount() != 0 {
+		t.Fatalf("filtered cursor history count = %d, want 0", filtered.Output.GetCount())
 	}
 }
 
