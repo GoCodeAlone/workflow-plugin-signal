@@ -524,6 +524,7 @@ message EnvelopeStoreConfig {
   uint32 retention_limit = 4;
   bool allow_local_file_envelope = 5;
   string policy_mode = 6;
+  bool allow_sqlite_backend = 7;
 }
 
 message EnvelopeQueueMetadata {
@@ -539,6 +540,10 @@ message EnvelopeQueueMetadata {
   int64 claimed_at_unix = 10;
   int64 received_at_unix = 11;
   string lease_ref = 12;
+  int64 acked_at_unix = 13;
+  int64 released_at_unix = 14;
+  uint32 attempt_count = 15;
+  string last_error_ref = 16;
 }
 
 message OutboxEnqueueConfig {
@@ -581,6 +586,44 @@ message OutboxClaimOutput {
   SignalEnvelope envelope = 3;
   string lease_ref = 4;
   EnvelopeQueueMetadata metadata = 5;
+}
+
+message OutboxAckConfig {
+  string store_ref = 1;
+}
+
+message OutboxAckInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string lease_ref = 3;
+  string acked_by_ref = 4;
+  int64 requested_at_unix = 5;
+}
+
+message OutboxAckOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  EnvelopeQueueMetadata metadata = 3;
+}
+
+message OutboxReleaseConfig {
+  string store_ref = 1;
+}
+
+message OutboxReleaseInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string lease_ref = 3;
+  string released_by_ref = 4;
+  string last_error_ref = 5;
+  uint32 max_attempts = 6;
+  int64 requested_at_unix = 7;
+}
+
+message OutboxReleaseOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  EnvelopeQueueMetadata metadata = 3;
 }
 
 message InboxReceiveConfig {

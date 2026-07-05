@@ -3,12 +3,15 @@ package internal
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/GoCodeAlone/workflow/plugin/external/sdk"
 
 	contracts "github.com/GoCodeAlone/workflow-plugin-signal/internal/contracts"
+	_ "modernc.org/sqlite"
 )
 
 func TestEnvelopeStoreQueuesCiphertextAndDecryptRequiresCustodyAndAuthz(t *testing.T) {
@@ -167,6 +170,168 @@ func TestEnvelopeStoreRejectsAmbiguousEnvelopeAndClaimRefs(t *testing.T) {
 	}
 }
 
+func TestEnvelopeStoreOutboxAckAndReleaseLifecycle(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{StoreRef: "envelopes", Backend: "memory"})
+	if err != nil {
+		t.Fatalf("newEnvelopeStoreModule: %v", err)
+	}
+	if err := store.Init(); err != nil {
+		t.Fatalf("store init: %v", err)
+	}
+	enqueued := enqueueEnvelopeForLifecycleTest(t, "envelopes", "send-release-1", "ciphertext-release")
+	claim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: enqueued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "lease-release-1",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	if _, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:     claim.Output.GetEnvelopeRef(),
+			LeaseRef:        "lease://wrong",
+			ReleasedByRef:   "worker://signal/outbox",
+			LastErrorRef:    "error://temporary/1",
+			RequestedAtUnix: 100,
+		},
+	}); err == nil {
+		t.Fatal("release with mismatched lease succeeded")
+	}
+	released, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:     claim.Output.GetEnvelopeRef(),
+			LeaseRef:        claim.Output.GetLeaseRef(),
+			ReleasedByRef:   "worker://signal/outbox",
+			LastErrorRef:    "error://temporary/1",
+			RequestedAtUnix: 100,
+		},
+	})
+	if err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if released.Output.GetStatus() != "queued" {
+		t.Fatalf("release status = %q, want queued", released.Output.GetStatus())
+	}
+	if released.Output.GetMetadata().GetAttemptCount() != 1 || released.Output.GetMetadata().GetLastErrorRef() != "error://temporary/1" {
+		t.Fatalf("release metadata = %+v", released.Output.GetMetadata())
+	}
+	reclaimed, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: enqueued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/retry",
+			LeaseId:     "lease-release-2",
+		},
+	})
+	if err != nil {
+		t.Fatalf("reclaim after release: %v", err)
+	}
+	if reclaimed.Output.GetMetadata().GetAttemptCount() != 1 || reclaimed.Output.GetMetadata().GetLeaseRef() == "" {
+		t.Fatalf("reclaim metadata = %+v", reclaimed.Output.GetMetadata())
+	}
+	acked, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+		Config: &contracts.OutboxAckConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxAckInput{
+			EnvelopeRef:     reclaimed.Output.GetEnvelopeRef(),
+			LeaseRef:        reclaimed.Output.GetLeaseRef(),
+			AckedByRef:      "worker://signal/outbox/retry",
+			RequestedAtUnix: 200,
+		},
+	})
+	if err != nil {
+		t.Fatalf("ack: %v", err)
+	}
+	if acked.Output.GetStatus() != "acked" || acked.Output.GetMetadata().GetAckedAtUnix() != 200 {
+		t.Fatalf("ack output = %+v", acked.Output)
+	}
+	if _, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: enqueued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/after-ack",
+			LeaseId:     "lease-after-ack",
+		},
+	}); err == nil {
+		t.Fatal("claim after ack succeeded")
+	}
+	if _, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+		Config: &contracts.OutboxAckConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxAckInput{
+			EnvelopeRef: enqueued.Output.GetEnvelopeRef(),
+			LeaseRef:    reclaimed.Output.GetLeaseRef(),
+			AckedByRef:  "worker://signal/outbox/retry",
+		},
+	}); err == nil {
+		t.Fatal("duplicate ack succeeded")
+	}
+}
+
+func TestEnvelopeStoreReleaseRejectsMaxAttempts(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{StoreRef: "envelopes", Backend: "memory"})
+	if err != nil {
+		t.Fatalf("newEnvelopeStoreModule: %v", err)
+	}
+	if err := store.Init(); err != nil {
+		t.Fatalf("store init: %v", err)
+	}
+	enqueued := enqueueEnvelopeForLifecycleTest(t, "envelopes", "send-max-1", "ciphertext-max")
+	claim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: enqueued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "lease-max-1",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	if _, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:   claim.Output.GetEnvelopeRef(),
+			LeaseRef:      claim.Output.GetLeaseRef(),
+			ReleasedByRef: "worker://signal/outbox",
+			LastErrorRef:  "error://temporary/1",
+			MaxAttempts:   1,
+		},
+	}); err == nil {
+		t.Fatal("release at max attempts succeeded")
+	}
+	if _, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: enqueued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/retry",
+			LeaseId:     "lease-max-2",
+		},
+	}); err == nil {
+		t.Fatal("new claim after max-attempt release denial succeeded")
+	}
+	acked, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+		Config: &contracts.OutboxAckConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxAckInput{
+			EnvelopeRef: claim.Output.GetEnvelopeRef(),
+			LeaseRef:    claim.Output.GetLeaseRef(),
+			AckedByRef:  "worker://signal/outbox",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ack after max-attempt release denial: %v", err)
+	}
+	if acked.Output.GetStatus() != "acked" {
+		t.Fatalf("ack status = %q", acked.Output.GetStatus())
+	}
+}
+
 func TestEnvelopeStoreFileBackendReloadsQueuedEnvelope(t *testing.T) {
 	t.Cleanup(resetServiceTestState)
 	storagePath := filepath.Join(t.TempDir(), "envelopes.json")
@@ -227,5 +392,229 @@ func TestEnvelopeStoreFileBackendReloadsQueuedEnvelope(t *testing.T) {
 	}
 	if !bytes.Equal(claimed.Output.GetEnvelope().GetCiphertext(), []byte("persisted-ciphertext")) {
 		t.Fatalf("claimed envelope after reload = %+v", claimed.Output.GetEnvelope())
+	}
+}
+
+func TestEnvelopeStoreSQLiteBackendRejectsUnsafeConfig(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	cases := map[string]*contracts.EnvelopeStoreConfig{
+		"requires opt-in": {
+			StoreRef:    "sqlite-envelopes",
+			Backend:     "sqlite",
+			StoragePath: filepath.Join(t.TempDir(), "envelopes.db"),
+		},
+		"requires storage path": {
+			StoreRef:           "sqlite-envelopes",
+			Backend:            "sqlite",
+			AllowSqliteBackend: true,
+		},
+		"rejects production policy": {
+			StoreRef:           "sqlite-envelopes",
+			Backend:            "sqlite",
+			StoragePath:        filepath.Join(t.TempDir(), "envelopes.db"),
+			AllowSqliteBackend: true,
+			PolicyMode:         "production",
+		},
+	}
+	for name, cfg := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := newEnvelopeStoreModule("sqlite-envelopes", cfg); err == nil {
+				t.Fatal("newEnvelopeStoreModule succeeded")
+			}
+		})
+	}
+}
+
+func TestEnvelopeStoreSQLiteBackendPersistsLifecycleState(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	storagePath := filepath.Join(t.TempDir(), "envelopes.db")
+	cfg := &contracts.EnvelopeStoreConfig{
+		StoreRef:           "sqlite-envelopes",
+		Backend:            "sqlite",
+		StoragePath:        storagePath,
+		AllowSqliteBackend: true,
+		RetentionLimit:     8,
+	}
+	first, err := newEnvelopeStoreModule("sqlite-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new first store: %v", err)
+	}
+	if err := first.Init(); err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	queued := enqueueEnvelopeForLifecycleTest(t, "sqlite-envelopes", "sqlite-queued", "sqlite-queued-ciphertext")
+	releasedEnvelope := enqueueEnvelopeForLifecycleTest(t, "sqlite-envelopes", "sqlite-released", "sqlite-released-ciphertext")
+	claimed, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: releasedEnvelope.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "sqlite-lease-release",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim release fixture: %v", err)
+	}
+	released, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:   claimed.Output.GetEnvelopeRef(),
+			LeaseRef:      claimed.Output.GetLeaseRef(),
+			ReleasedByRef: "worker://signal/outbox",
+			LastErrorRef:  "error://sqlite/temporary",
+		},
+	})
+	if err != nil {
+		t.Fatalf("release fixture: %v", err)
+	}
+	ackedEnvelope := enqueueEnvelopeForLifecycleTest(t, "sqlite-envelopes", "sqlite-acked", "sqlite-acked-ciphertext")
+	ackedClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: ackedEnvelope.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "sqlite-lease-ack",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim ack fixture: %v", err)
+	}
+	acked, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+		Config: &contracts.OutboxAckConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.OutboxAckInput{
+			EnvelopeRef: ackedClaim.Output.GetEnvelopeRef(),
+			LeaseRef:    ackedClaim.Output.GetLeaseRef(),
+			AckedByRef:  "worker://signal/outbox",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ack fixture: %v", err)
+	}
+	assertSQLiteSnapshotDoesNotContain(t, storagePath, "private workflow message")
+
+	resetServiceTestState()
+	second, err := newEnvelopeStoreModule("sqlite-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new second store: %v", err)
+	}
+	if err := second.Init(); err != nil {
+		t.Fatalf("second init: %v", err)
+	}
+	queuedClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: queued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/restart",
+			LeaseId:     "sqlite-lease-queued-restart",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim queued after restart: %v", err)
+	}
+	if !bytes.Equal(queuedClaim.Output.GetEnvelope().GetCiphertext(), []byte("sqlite-queued-ciphertext")) {
+		t.Fatalf("queued ciphertext after restart = %+v", queuedClaim.Output.GetEnvelope())
+	}
+	releasedClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: released.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/released-restart",
+			LeaseId:     "sqlite-lease-released-restart",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim released after restart: %v", err)
+	}
+	if releasedClaim.Output.GetMetadata().GetAttemptCount() != 1 || releasedClaim.Output.GetMetadata().GetLastErrorRef() != "error://sqlite/temporary" {
+		t.Fatalf("released metadata after restart = %+v", releasedClaim.Output.GetMetadata())
+	}
+	if _, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: acked.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/acked-restart",
+			LeaseId:     "sqlite-lease-acked-restart",
+		},
+	}); err == nil {
+		t.Fatal("claim acked envelope after restart succeeded")
+	}
+}
+
+func TestEnvelopeStoreSQLiteBackendRejectsCorruptSnapshot(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	storagePath := filepath.Join(t.TempDir(), "envelopes.db")
+	cfg := &contracts.EnvelopeStoreConfig{
+		StoreRef:           "sqlite-envelopes",
+		Backend:            "sqlite",
+		StoragePath:        storagePath,
+		AllowSqliteBackend: true,
+	}
+	first, err := newEnvelopeStoreModule("sqlite-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new first store: %v", err)
+	}
+	if err := first.Init(); err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	enqueueEnvelopeForLifecycleTest(t, "sqlite-envelopes", "sqlite-corrupt", "sqlite-corrupt-ciphertext")
+	db, err := sql.Open("sqlite", storagePath)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := db.Exec(`UPDATE signal_envelope_store_snapshots SET state_json = ? WHERE store_ref = ?`, `{"version":`, "sqlite-envelopes"); err != nil {
+		t.Fatalf("corrupt snapshot: %v", err)
+	}
+	resetServiceTestState()
+	second, err := newEnvelopeStoreModule("sqlite-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new second store: %v", err)
+	}
+	if err := second.Init(); err == nil {
+		t.Fatal("second init with corrupt sqlite snapshot succeeded")
+	}
+}
+
+func enqueueEnvelopeForLifecycleTest(t *testing.T, storeRef, idempotencyKey, ciphertext string) *sdk.TypedStepResult[*contracts.OutboxEnqueueOutput] {
+	t.Helper()
+	enqueued, err := ExecuteSignalOutboxEnqueue(context.Background(), sdk.TypedStepRequest[*contracts.OutboxEnqueueConfig, *contracts.OutboxEnqueueInput]{
+		Config: &contracts.OutboxEnqueueConfig{StoreRef: storeRef},
+		Input: &contracts.OutboxEnqueueInput{
+			Envelope: &contracts.SignalEnvelope{
+				SenderId:          "sender@example.test",
+				SenderDeviceId:    1,
+				RecipientId:       "recipient@example.test",
+				RecipientDeviceId: 1,
+				MessageType:       "signal",
+				Ciphertext:        []byte(ciphertext),
+			},
+			SenderRef:      "principal://sender",
+			RecipientRef:   "principal://recipient",
+			CustodyRef:     "custody://sender/device-1",
+			AuthzRef:       "authz://send/1",
+			IdempotencyKey: idempotencyKey,
+		},
+	})
+	if err != nil {
+		t.Fatalf("enqueue lifecycle fixture: %v", err)
+	}
+	return enqueued
+}
+
+func assertSQLiteSnapshotDoesNotContain(t *testing.T, storagePath string, disallowed ...string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", storagePath)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+	var stateJSON string
+	if err := db.QueryRow(`SELECT state_json FROM signal_envelope_store_snapshots WHERE store_ref = ?`, "sqlite-envelopes").Scan(&stateJSON); err != nil {
+		t.Fatalf("read sqlite snapshot: %v", err)
+	}
+	for _, value := range disallowed {
+		if strings.Contains(stateJSON, value) {
+			t.Fatalf("sqlite snapshot exposed %q: %s", value, stateJSON)
+		}
 	}
 }

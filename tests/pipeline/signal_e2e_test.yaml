@@ -606,22 +606,56 @@ yaml: |
           type: step.signal_outbox_claim
           config:
             store_ref: envelope_store
-        - name: receive_input
+        - name: release_input
           type: step.set
           config:
             values:
               envelope_ref: "{{ index .steps \"claim\" \"envelope_ref\" }}"
+              lease_ref: "{{ index .steps \"claim\" \"lease_ref\" }}"
+              released_by_ref: worker://signal/outbox
+              last_error_ref: error://signal/outbox/transient
+        - name: release
+          type: step.signal_outbox_release
+          config:
+            store_ref: envelope_store
+        - name: reclaim_input
+          type: step.set
+          config:
+            values:
+              envelope_ref: "{{ index .steps \"enqueue\" \"envelope_ref\" }}"
+              claimant_ref: worker://signal/outbox/retry
+              lease_id: "{{ .sender }}-{{ .recipient }}-lease-retry"
+        - name: reclaim
+          type: step.signal_outbox_claim
+          config:
+            store_ref: envelope_store
+        - name: receive_input
+          type: step.set
+          config:
+            values:
+              envelope_ref: "{{ index .steps \"reclaim\" \"envelope_ref\" }}"
               envelope:
-                sender_id: "{{ index .steps \"claim\" \"envelope\" \"sender_id\" }}"
-                sender_device_id: "{{ index .steps \"claim\" \"envelope\" \"sender_device_id\" }}"
-                recipient_id: "{{ index .steps \"claim\" \"envelope\" \"recipient_id\" }}"
-                recipient_device_id: "{{ index .steps \"claim\" \"envelope\" \"recipient_device_id\" }}"
-                message_type: "{{ index .steps \"claim\" \"envelope\" \"message_type\" }}"
-                ciphertext: "{{ index .steps \"claim\" \"envelope\" \"ciphertext\" }}"
+                sender_id: "{{ index .steps \"reclaim\" \"envelope\" \"sender_id\" }}"
+                sender_device_id: "{{ index .steps \"reclaim\" \"envelope\" \"sender_device_id\" }}"
+                recipient_id: "{{ index .steps \"reclaim\" \"envelope\" \"recipient_id\" }}"
+                recipient_device_id: "{{ index .steps \"reclaim\" \"envelope\" \"recipient_device_id\" }}"
+                message_type: "{{ index .steps \"reclaim\" \"envelope\" \"message_type\" }}"
+                ciphertext: "{{ index .steps \"reclaim\" \"envelope\" \"ciphertext\" }}"
               recipient_ref: "principal://{{ .recipient }}"
               idempotency_key: "{{ .recipient }}-receive-{{ .message_ref }}"
         - name: receive
           type: step.signal_inbox_receive
+          config:
+            store_ref: envelope_store
+        - name: ack_input
+          type: step.set
+          config:
+            values:
+              envelope_ref: "{{ index .steps \"reclaim\" \"envelope_ref\" }}"
+              lease_ref: "{{ index .steps \"reclaim\" \"lease_ref\" }}"
+              acked_by_ref: worker://signal/outbox/retry
+        - name: ack
+          type: step.signal_outbox_ack
           config:
             store_ref: envelope_store
         - name: decrypt_input
@@ -829,6 +863,15 @@ tests:
       - step: claim
         output:
           status: claimed
+      - step: release
+        output:
+          status: queued
+      - step: reclaim
+        output:
+          status: claimed
+      - step: ack
+        output:
+          status: acked
       - step: receive
         output:
           status: received

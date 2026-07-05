@@ -98,6 +98,8 @@ var signalStepTypes = []string{
 	"step.signal_custody_export_request",
 	"step.signal_outbox_enqueue",
 	"step.signal_outbox_claim",
+	"step.signal_outbox_ack",
+	"step.signal_outbox_release",
 	"step.signal_inbox_receive",
 	"step.signal_inbox_decrypt",
 	"step.signal_blob_encrypt",
@@ -572,6 +574,22 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalOutboxClaim,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_outbox_ack":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.OutboxAckConfig{},
+			&contracts.OutboxAckInput{},
+			ExecuteSignalOutboxAck,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_outbox_release":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.OutboxReleaseConfig{},
+			&contracts.OutboxReleaseInput{},
+			ExecuteSignalOutboxRelease,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_inbox_receive":
 		factory := sdk.NewTypedStepFactory(
 			typeName,
@@ -695,6 +713,8 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_custody_export_request", pkg+"CustodyExportRequestConfig", pkg+"CustodyExportRequestInput", pkg+"CustodyExportRequestOutput"),
 			stepContract("step.signal_outbox_enqueue", pkg+"OutboxEnqueueConfig", pkg+"OutboxEnqueueInput", pkg+"OutboxEnqueueOutput"),
 			stepContract("step.signal_outbox_claim", pkg+"OutboxClaimConfig", pkg+"OutboxClaimInput", pkg+"OutboxClaimOutput"),
+			stepContract("step.signal_outbox_ack", pkg+"OutboxAckConfig", pkg+"OutboxAckInput", pkg+"OutboxAckOutput"),
+			stepContract("step.signal_outbox_release", pkg+"OutboxReleaseConfig", pkg+"OutboxReleaseInput", pkg+"OutboxReleaseOutput"),
 			stepContract("step.signal_inbox_receive", pkg+"InboxReceiveConfig", pkg+"InboxReceiveInput", pkg+"InboxReceiveOutput"),
 			stepContract("step.signal_inbox_decrypt", pkg+"InboxDecryptConfig", pkg+"InboxDecryptInput", pkg+"InboxDecryptOutput"),
 			stepContract("step.signal_blob_encrypt", pkg+"BlobEncryptConfig", pkg+"BlobEncryptInput", pkg+"BlobEncryptOutput"),

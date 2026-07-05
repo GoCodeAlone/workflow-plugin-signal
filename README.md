@@ -34,6 +34,8 @@ make install-local
 - `step.signal_sender_unseal` - unseal sender-sealed bytes, validate the sender certificate, and restore the Signal session envelope after the configured principal gate passes.
 - `step.signal_outbox_enqueue` - queue a ciphertext envelope with sender, recipient, custody, authorization, and message refs.
 - `step.signal_outbox_claim` - claim a queued outbox envelope for host transport without exposing plaintext.
+- `step.signal_outbox_release` - return a claimed outbox envelope to the queue for retry with ref-only failure metadata.
+- `step.signal_outbox_ack` - mark a claimed outbox envelope delivered after the host transport admits it downstream.
 - `step.signal_inbox_receive` - admit a ciphertext envelope into an inbox queue for a recipient ref.
 - `step.signal_inbox_decrypt` - decrypt an inbox envelope only when the caller supplies custody and authorization refs.
 - `step.signal_blob_encrypt` - encrypt blob bytes with a random content key and Signal-encrypt the blob manifest/key material to a recipient.
@@ -224,8 +226,15 @@ not Signal group sender-key crypto and does not create a shared group ratchet.
 ciphertext plus redacted routing metadata. The memory backend is intended for
 application composition and conformance tests. The `local_file` backend must be
 explicitly enabled, is rejected under production policy mode, and persists only
-ciphertext envelopes and refs. Inbox decrypt requires both custody and
-authorization refs before it delegates to the local Signal decrypt primitive.
+ciphertext envelopes and refs. The `sqlite` backend is also explicit opt-in via
+`allow_sqlite_backend: true`, requires `storage_path`, stores the same
+ciphertext-only queue snapshot in a local SQLite database, and is rejected under
+production policy mode until a managed database adapter has its own credential,
+migration, and scenario proof. Outbox workers claim an envelope, then either
+release it for retry with `last_error_ref` metadata or ack it after downstream
+admission; acked envelopes are terminal and cannot be reclaimed. Inbox decrypt
+requires both custody and authorization refs before it delegates to the local
+Signal decrypt primitive.
 
 `step.signal_blob_encrypt` and `step.signal_blob_decrypt` provide a local
 hybrid attachment pattern for Workflow apps. Blob bytes are encrypted with
