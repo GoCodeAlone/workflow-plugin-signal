@@ -1,4 +1,4 @@
-VERSION ?= 0.23.0
+VERSION ?= 0.29.0
 
 .PHONY: build test pipeline-test install-local generate-contracts clean
 

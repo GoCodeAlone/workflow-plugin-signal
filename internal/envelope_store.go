@@ -2,6 +2,8 @@ package internal
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,23 +14,27 @@ import (
 	"time"
 
 	contracts "github.com/GoCodeAlone/workflow-plugin-signal/internal/contracts"
+	_ "modernc.org/sqlite"
 )
 
 const (
 	envelopeStoreBackendMemory    = "memory"
 	envelopeStoreBackendLocalFile = "local_file"
+	envelopeStoreBackendSQLite    = "sqlite"
 )
 
 type envelopeStoreModule struct {
 	lifecycleModule
 	name   string
 	config *contracts.EnvelopeStoreConfig
+	store  *envelopeStore
 }
 
 type envelopeStore struct {
 	mu     sync.Mutex
 	config *contracts.EnvelopeStoreConfig
 	state  envelopeStoreState
+	db     *sql.DB
 }
 
 type envelopeStoreState struct {
@@ -51,6 +57,10 @@ type envelopeRecord struct {
 	ClaimedAtUnix  int64                     `json:"claimed_at_unix,omitempty"`
 	ReceivedAtUnix int64                     `json:"received_at_unix,omitempty"`
 	LeaseRef       string                    `json:"lease_ref,omitempty"`
+	AckedAtUnix    int64                     `json:"acked_at_unix,omitempty"`
+	ReleasedAtUnix int64                     `json:"released_at_unix,omitempty"`
+	AttemptCount   uint32                    `json:"attempt_count,omitempty"`
+	LastErrorRef   string                    `json:"last_error_ref,omitempty"`
 }
 
 var (
@@ -81,6 +91,16 @@ func newEnvelopeStoreModule(name string, cfg *contracts.EnvelopeStoreConfig) (*e
 		if productionPolicyMode(cfg.GetPolicyMode()) {
 			return nil, fmt.Errorf("signal envelope store: production policy rejects local_file backend")
 		}
+	case envelopeStoreBackendSQLite:
+		if !cfg.GetAllowSqliteBackend() {
+			return nil, fmt.Errorf("signal envelope store: sqlite backend requires explicit opt-in")
+		}
+		if cfg.GetStoragePath() == "" {
+			return nil, fmt.Errorf("signal envelope store: storage_path is required")
+		}
+		if productionPolicyMode(cfg.GetPolicyMode()) {
+			return nil, fmt.Errorf("signal envelope store: production policy rejects sqlite backend")
+		}
 	default:
 		return nil, fmt.Errorf("signal envelope store: unsupported backend %q", backend)
 	}
@@ -101,6 +121,16 @@ func (m *envelopeStoreModule) Init() error {
 			return err
 		}
 	}
+	if m.config.GetBackend() == envelopeStoreBackendSQLite {
+		if err := store.openSQLite(); err != nil {
+			return err
+		}
+		if err := store.loadSQLite(); err != nil {
+			_ = store.close()
+			return err
+		}
+	}
+	m.store = store
 	signalEnvelopeStoresMu.Lock()
 	signalEnvelopeStores[m.name] = store
 	if ref := m.config.GetStoreRef(); ref != "" {
@@ -108,6 +138,20 @@ func (m *envelopeStoreModule) Init() error {
 	}
 	signalEnvelopeStoresMu.Unlock()
 	return nil
+}
+
+func (m *envelopeStoreModule) Stop(context.Context) error {
+	if m.store == nil {
+		return nil
+	}
+	signalEnvelopeStoresMu.Lock()
+	for ref, store := range signalEnvelopeStores {
+		if store == m.store {
+			delete(signalEnvelopeStores, ref)
+		}
+	}
+	signalEnvelopeStoresMu.Unlock()
+	return m.store.close()
 }
 
 func lookupSignalEnvelopeStore(ref string) (*envelopeStore, error) {
@@ -198,6 +242,75 @@ func (s *envelopeStore) claimOutbox(in *contracts.OutboxClaimInput) (*envelopeRe
 	record.Status = "claimed"
 	record.ClaimedAtUnix = envelopeUnixTime(in.GetRequestedAtUnix())
 	record.LeaseRef = "lease://signal/outbox/" + sanitizeEnvelopeRefPart(firstNonEmpty(in.GetLeaseId(), in.GetClaimantRef())) + "/" + sanitizeEnvelopeRefPart(in.GetEnvelopeRef())
+	record.ReleasedAtUnix = 0
+	if err := s.persistLocked(); err != nil {
+		return nil, err
+	}
+	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) ackOutbox(in *contracts.OutboxAckInput) (*envelopeRecord, error) {
+	if in.GetEnvelopeRef() == "" {
+		return nil, fmt.Errorf("signal outbox ack: envelope_ref is required")
+	}
+	if in.GetLeaseRef() == "" {
+		return nil, fmt.Errorf("signal outbox ack: lease_ref is required")
+	}
+	if in.GetAckedByRef() == "" {
+		return nil, fmt.Errorf("signal outbox ack: acked_by_ref is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record := s.state.Outbox[in.GetEnvelopeRef()]
+	if record == nil {
+		return nil, fmt.Errorf("signal outbox ack: %q is not queued", in.GetEnvelopeRef())
+	}
+	if record.Status != "claimed" {
+		return nil, fmt.Errorf("signal outbox ack: %q is %s", in.GetEnvelopeRef(), record.Status)
+	}
+	if record.LeaseRef != in.GetLeaseRef() {
+		return nil, fmt.Errorf("signal outbox ack: lease_ref does not match active lease")
+	}
+	record.Status = "acked"
+	record.AckedAtUnix = envelopeUnixTime(in.GetRequestedAtUnix())
+	if err := s.persistLocked(); err != nil {
+		return nil, err
+	}
+	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) releaseOutbox(in *contracts.OutboxReleaseInput) (*envelopeRecord, error) {
+	if in.GetEnvelopeRef() == "" {
+		return nil, fmt.Errorf("signal outbox release: envelope_ref is required")
+	}
+	if in.GetLeaseRef() == "" {
+		return nil, fmt.Errorf("signal outbox release: lease_ref is required")
+	}
+	if in.GetReleasedByRef() == "" {
+		return nil, fmt.Errorf("signal outbox release: released_by_ref is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record := s.state.Outbox[in.GetEnvelopeRef()]
+	if record == nil {
+		return nil, fmt.Errorf("signal outbox release: %q is not queued", in.GetEnvelopeRef())
+	}
+	if record.Status != "claimed" {
+		return nil, fmt.Errorf("signal outbox release: %q is %s", in.GetEnvelopeRef(), record.Status)
+	}
+	if record.LeaseRef != in.GetLeaseRef() {
+		return nil, fmt.Errorf("signal outbox release: lease_ref does not match active lease")
+	}
+	nextAttempt := record.AttemptCount + 1
+	if max := in.GetMaxAttempts(); max > 0 && nextAttempt >= max {
+		return nil, fmt.Errorf("signal outbox release: max attempts reached")
+	}
+	record.Status = "queued"
+	record.LeaseRef = ""
+	record.ClaimedAtUnix = 0
+	record.ReleasedAtUnix = envelopeUnixTime(in.GetRequestedAtUnix())
+	record.AttemptCount = nextAttempt
+	record.LastErrorRef = in.GetLastErrorRef()
 	if err := s.persistLocked(); err != nil {
 		return nil, err
 	}
@@ -268,10 +381,75 @@ func (s *envelopeStore) load() error {
 	return nil
 }
 
-func (s *envelopeStore) persistLocked() error {
-	if s.config.GetBackend() != envelopeStoreBackendLocalFile {
+func (s *envelopeStore) openSQLite() error {
+	path := s.config.GetStoragePath()
+	if path != ":memory:" {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return fmt.Errorf("signal envelope store: create sqlite dir: %w", err)
+		}
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return fmt.Errorf("signal envelope store: open sqlite: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS signal_envelope_store_snapshots (
+store_ref TEXT PRIMARY KEY,
+version INTEGER NOT NULL,
+state_json TEXT NOT NULL,
+updated_at_unix INTEGER NOT NULL
+)`); err != nil {
+		_ = db.Close()
+		return fmt.Errorf("signal envelope store: init sqlite schema: %w", err)
+	}
+	s.db = db
+	return nil
+}
+
+func (s *envelopeStore) loadSQLite() error {
+	if s.db == nil {
+		return fmt.Errorf("signal envelope store: sqlite database is not open")
+	}
+	storeRef := firstNonEmpty(s.config.GetStoreRef(), "default")
+	var raw string
+	err := s.db.QueryRow(`SELECT state_json FROM signal_envelope_store_snapshots WHERE store_ref = ?`, storeRef).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
+	if err != nil {
+		return fmt.Errorf("signal envelope store: read sqlite snapshot: %w", err)
+	}
+	var state envelopeStoreState
+	if err := json.Unmarshal([]byte(raw), &state); err != nil {
+		return fmt.Errorf("signal envelope store: decode sqlite snapshot: %w", err)
+	}
+	if state.Version != 1 {
+		return fmt.Errorf("signal envelope store: unsupported sqlite storage version %d", state.Version)
+	}
+	if state.Outbox == nil {
+		state.Outbox = map[string]*envelopeRecord{}
+	}
+	if state.Inbox == nil {
+		state.Inbox = map[string]*envelopeRecord{}
+	}
+	s.state = state
+	return nil
+}
+
+func (s *envelopeStore) persistLocked() error {
+	switch s.config.GetBackend() {
+	case envelopeStoreBackendMemory:
+		return nil
+	case envelopeStoreBackendLocalFile:
+		return s.persistLocalFileLocked()
+	case envelopeStoreBackendSQLite:
+		return s.persistSQLiteLocked()
+	default:
+		return fmt.Errorf("signal envelope store: unsupported backend %q", s.config.GetBackend())
+	}
+}
+
+func (s *envelopeStore) persistLocalFileLocked() error {
 	raw, err := json.MarshalIndent(s.state, "", "  ")
 	if err != nil {
 		return fmt.Errorf("signal envelope store: encode storage: %w", err)
@@ -288,6 +466,33 @@ func (s *envelopeStore) persistLocked() error {
 		return fmt.Errorf("signal envelope store: replace storage: %w", err)
 	}
 	return nil
+}
+
+func (s *envelopeStore) persistSQLiteLocked() error {
+	if s.db == nil {
+		return fmt.Errorf("signal envelope store: sqlite database is not open")
+	}
+	raw, err := json.Marshal(s.state)
+	if err != nil {
+		return fmt.Errorf("signal envelope store: encode sqlite snapshot: %w", err)
+	}
+	storeRef := firstNonEmpty(s.config.GetStoreRef(), "default")
+	if _, err := s.db.Exec(`INSERT INTO signal_envelope_store_snapshots (store_ref, version, state_json, updated_at_unix)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(store_ref) DO UPDATE SET version = excluded.version, state_json = excluded.state_json, updated_at_unix = excluded.updated_at_unix`,
+		storeRef, s.state.Version, string(raw), time.Now().UTC().Unix()); err != nil {
+		return fmt.Errorf("signal envelope store: write sqlite snapshot: %w", err)
+	}
+	return nil
+}
+
+func (s *envelopeStore) close() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	err := s.db.Close()
+	s.db = nil
+	return err
 }
 
 func (s *envelopeStore) enforceRetentionLocked(queue map[string]*envelopeRecord) {
@@ -329,6 +534,10 @@ func envelopeMetadata(record *envelopeRecord) *contracts.EnvelopeQueueMetadata {
 		ClaimedAtUnix:  record.ClaimedAtUnix,
 		ReceivedAtUnix: record.ReceivedAtUnix,
 		LeaseRef:       record.LeaseRef,
+		AckedAtUnix:    record.AckedAtUnix,
+		ReleasedAtUnix: record.ReleasedAtUnix,
+		AttemptCount:   record.AttemptCount,
+		LastErrorRef:   record.LastErrorRef,
 	}
 }
 

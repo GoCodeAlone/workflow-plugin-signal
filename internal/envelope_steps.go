@@ -53,6 +53,48 @@ func ExecuteSignalOutboxClaim(
 	}, nil
 }
 
+func ExecuteSignalOutboxAck(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput],
+) (*sdk.TypedStepResult[*contracts.OutboxAckOutput], error) {
+	store, err := lookupSignalEnvelopeStore(firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()))
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.ackOutbox(req.Input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.OutboxAckOutput]{
+		Output: &contracts.OutboxAckOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalOutboxRelease(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput],
+) (*sdk.TypedStepResult[*contracts.OutboxReleaseOutput], error) {
+	store, err := lookupSignalEnvelopeStore(firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()))
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.releaseOutbox(req.Input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.OutboxReleaseOutput]{
+		Output: &contracts.OutboxReleaseOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
 func ExecuteSignalInboxReceive(
 	_ context.Context,
 	req sdk.TypedStepRequest[*contracts.InboxReceiveConfig, *contracts.InboxReceiveInput],

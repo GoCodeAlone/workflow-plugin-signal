@@ -375,6 +375,22 @@
       "type": "step.signal_outbox_claim"
     },
     {
+      "config": "workflow.plugins.signal.v1.OutboxAckConfig",
+      "input": "workflow.plugins.signal.v1.OutboxAckInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.OutboxAckOutput",
+      "type": "step.signal_outbox_ack"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.OutboxReleaseConfig",
+      "input": "workflow.plugins.signal.v1.OutboxReleaseInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.OutboxReleaseOutput",
+      "type": "step.signal_outbox_release"
+    },
+    {
       "config": "workflow.plugins.signal.v1.InboxReceiveConfig",
       "input": "workflow.plugins.signal.v1.InboxReceiveInput",
       "kind": "step",

@@ -7,6 +7,7 @@ require (
 	github.com/GoCodeAlone/libsignal-service-go v0.7.0
 	github.com/GoCodeAlone/workflow v0.83.1
 	google.golang.org/protobuf v1.36.12-0.20260120151049-f2248ac996af
+	modernc.org/sqlite v1.51.0
 )
 
 require (
@@ -46,5 +47,4 @@ require (
 	modernc.org/libc v1.72.3 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
-	modernc.org/sqlite v1.51.0 // indirect
 )

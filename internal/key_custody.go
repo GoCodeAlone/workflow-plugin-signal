@@ -176,6 +176,14 @@ func resetServiceTestState() {
 	clear(signalCustodyStores)
 	signalCustodyStoresMu.Unlock()
 	signalEnvelopeStoresMu.Lock()
+	seenEnvelopeStores := map[*envelopeStore]struct{}{}
+	for _, store := range signalEnvelopeStores {
+		if _, ok := seenEnvelopeStores[store]; ok {
+			continue
+		}
+		seenEnvelopeStores[store] = struct{}{}
+		_ = store.close()
+	}
 	clear(signalEnvelopeStores)
 	signalEnvelopeStoresMu.Unlock()
 	signalServiceTestLedgerMu.Lock()
