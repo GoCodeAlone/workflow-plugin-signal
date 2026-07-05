@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -425,6 +426,225 @@ func TestEnvelopeStoreSQLiteBackendRejectsUnsafeConfig(t *testing.T) {
 	}
 }
 
+func TestEnvelopeStoreObjectBackendRejectsUnsafeConfig(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	cases := map[string]struct {
+		cfg     *contracts.EnvelopeStoreConfig
+		wantErr string
+	}{
+		"requires opt-in": {
+			cfg: &contracts.EnvelopeStoreConfig{
+				StoreRef:    "object-envelopes",
+				Backend:     "object_store",
+				StoragePath: filepath.Join(t.TempDir(), "objects"),
+			},
+			wantErr: "allow_object_store_backend",
+		},
+		"requires storage path": {
+			cfg: &contracts.EnvelopeStoreConfig{
+				StoreRef:                "object-envelopes",
+				Backend:                 "object_store",
+				AllowObjectStoreBackend: true,
+			},
+			wantErr: "storage_path",
+		},
+		"rejects production policy": {
+			cfg: &contracts.EnvelopeStoreConfig{
+				StoreRef:                "object-envelopes",
+				Backend:                 "object_store",
+				StoragePath:             filepath.Join(t.TempDir(), "objects"),
+				AllowObjectStoreBackend: true,
+				PolicyMode:              "production",
+			},
+			wantErr: "production policy",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := newEnvelopeStoreModule("object-envelopes", tc.cfg)
+			if err == nil {
+				t.Fatal("newEnvelopeStoreModule succeeded")
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %q, want %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestEnvelopeStoreObjectBackendPersistsLifecycleState(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	storagePath := filepath.Join(t.TempDir(), "objects")
+	cfg := &contracts.EnvelopeStoreConfig{
+		StoreRef:                "object-envelopes",
+		Backend:                 "object_store",
+		StoragePath:             storagePath,
+		AllowObjectStoreBackend: true,
+		RetentionLimit:          8,
+	}
+	first, err := newEnvelopeStoreModule("object-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new first store: %v", err)
+	}
+	if err := first.Init(); err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	queued := enqueueEnvelopeForLifecycleTest(t, "object-envelopes", "object-queued", "object-queued-ciphertext")
+	releasedEnvelope := enqueueEnvelopeForLifecycleTest(t, "object-envelopes", "object-released", "object-released-ciphertext")
+	claimed, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "object-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: releasedEnvelope.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "object-lease-release",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim release fixture: %v", err)
+	}
+	released, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: "object-envelopes"},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:   claimed.Output.GetEnvelopeRef(),
+			LeaseRef:      claimed.Output.GetLeaseRef(),
+			ReleasedByRef: "worker://signal/outbox",
+			LastErrorRef:  "error://object/temporary",
+		},
+	})
+	if err != nil {
+		t.Fatalf("release fixture: %v", err)
+	}
+	ackedEnvelope := enqueueEnvelopeForLifecycleTest(t, "object-envelopes", "object-acked", "object-acked-ciphertext")
+	ackedClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "object-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: ackedEnvelope.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "object-lease-ack",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim ack fixture: %v", err)
+	}
+	acked, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+		Config: &contracts.OutboxAckConfig{StoreRef: "object-envelopes"},
+		Input: &contracts.OutboxAckInput{
+			EnvelopeRef: ackedClaim.Output.GetEnvelopeRef(),
+			LeaseRef:    ackedClaim.Output.GetLeaseRef(),
+			AckedByRef:  "worker://signal/outbox",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ack fixture: %v", err)
+	}
+	assertObjectEnvelopeStoreDoesNotContain(t, storagePath, "private workflow message")
+
+	resetServiceTestState()
+	second, err := newEnvelopeStoreModule("object-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new second store: %v", err)
+	}
+	if err := second.Init(); err != nil {
+		t.Fatalf("second init: %v", err)
+	}
+	queuedClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "object-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: queued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/restart",
+			LeaseId:     "object-lease-queued-restart",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim queued after restart: %v", err)
+	}
+	if !bytes.Equal(queuedClaim.Output.GetEnvelope().GetCiphertext(), []byte("object-queued-ciphertext")) {
+		t.Fatalf("queued ciphertext after restart = %+v", queuedClaim.Output.GetEnvelope())
+	}
+	releasedClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "object-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: released.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/released-restart",
+			LeaseId:     "object-lease-released-restart",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim released after restart: %v", err)
+	}
+	if releasedClaim.Output.GetMetadata().GetAttemptCount() != 1 || releasedClaim.Output.GetMetadata().GetLastErrorRef() != "error://object/temporary" {
+		t.Fatalf("released metadata after restart = %+v", releasedClaim.Output.GetMetadata())
+	}
+	if _, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "object-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: acked.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/acked-restart",
+			LeaseId:     "object-lease-acked-restart",
+		},
+	}); err == nil {
+		t.Fatal("claim acked envelope after restart succeeded")
+	}
+}
+
+func TestEnvelopeStoreObjectBackendRejectsTamperAndWrongObjectKey(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	storagePath := filepath.Join(t.TempDir(), "objects")
+	cfg := &contracts.EnvelopeStoreConfig{
+		StoreRef:                "object-envelopes",
+		Backend:                 "object_store",
+		StoragePath:             storagePath,
+		AllowObjectStoreBackend: true,
+	}
+	first, err := newEnvelopeStoreModule("object-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new first store: %v", err)
+	}
+	if err := first.Init(); err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	enqueueEnvelopeForLifecycleTest(t, "object-envelopes", "object-tamper", "object-tamper-ciphertext")
+	snapshotPath := singleObjectEnvelopeSnapshotPath(t, storagePath)
+	original, err := os.ReadFile(snapshotPath)
+	if err != nil {
+		t.Fatalf("read object snapshot: %v", err)
+	}
+	tampered := bytes.Replace(original, []byte(`"checksum": "sha256:`), []byte(`"checksum": "sha256:tampered`), 1)
+	if bytes.Equal(tampered, original) {
+		t.Fatalf("snapshot did not contain checksum marker: %s", original)
+	}
+	if err := os.WriteFile(snapshotPath, tampered, 0o600); err != nil {
+		t.Fatalf("write tampered snapshot: %v", err)
+	}
+	resetServiceTestState()
+	tamperedModule, err := newEnvelopeStoreModule("object-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new tampered store: %v", err)
+	}
+	if err := tamperedModule.Init(); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("tampered init error = %v, want checksum", err)
+	}
+
+	if err := os.WriteFile(snapshotPath, original, 0o600); err != nil {
+		t.Fatalf("restore snapshot: %v", err)
+	}
+	wrongPath := filepath.Join(storagePath, "envelopes", "wrong-key", "snapshot.json")
+	if err := os.MkdirAll(filepath.Dir(wrongPath), 0o700); err != nil {
+		t.Fatalf("create wrong object dir: %v", err)
+	}
+	if err := os.WriteFile(wrongPath, original, 0o600); err != nil {
+		t.Fatalf("write wrong object: %v", err)
+	}
+	resetServiceTestState()
+	wrongKeyModule, err := newEnvelopeStoreModule("object-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new wrong-key store: %v", err)
+	}
+	if err := wrongKeyModule.Init(); err == nil || !strings.Contains(err.Error(), "object key") {
+		t.Fatalf("wrong-key init error = %v, want object key", err)
+	}
+}
+
 func TestEnvelopeStoreSQLiteBackendPersistsLifecycleState(t *testing.T) {
 	t.Cleanup(resetServiceTestState)
 	storagePath := filepath.Join(t.TempDir(), "envelopes.db")
@@ -616,5 +836,44 @@ func assertSQLiteSnapshotDoesNotContain(t *testing.T, storagePath string, disall
 		if strings.Contains(stateJSON, value) {
 			t.Fatalf("sqlite snapshot exposed %q: %s", value, stateJSON)
 		}
+	}
+}
+
+func singleObjectEnvelopeSnapshotPath(t *testing.T, storagePath string) string {
+	t.Helper()
+	var paths []string
+	root := filepath.Join(storagePath, "envelopes")
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() && entry.Name() == "snapshot.json" {
+			paths = append(paths, path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk object envelope snapshots: %v", err)
+	}
+	if len(paths) != 1 {
+		t.Fatalf("snapshot paths = %v, want exactly one", paths)
+	}
+	return paths[0]
+}
+
+func assertObjectEnvelopeStoreDoesNotContain(t *testing.T, storagePath string, disallowed ...string) {
+	t.Helper()
+	path := singleObjectEnvelopeSnapshotPath(t, storagePath)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read object envelope snapshot: %v", err)
+	}
+	for _, value := range disallowed {
+		if strings.Contains(string(raw), value) {
+			t.Fatalf("object envelope snapshot exposed %q: %s", value, raw)
+		}
+	}
+	if !strings.Contains(string(raw), `"backend": "object_store"`) || !strings.Contains(string(raw), `"checksum": "sha256:`) {
+		t.Fatalf("object envelope snapshot missing backend/checksum metadata: %s", raw)
 	}
 }

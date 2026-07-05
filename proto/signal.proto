@@ -525,6 +525,12 @@ message EnvelopeStoreConfig {
   bool allow_local_file_envelope = 5;
   string policy_mode = 6;
   bool allow_sqlite_backend = 7;
+  string endpoint_url = 8;
+  string auth_header_name = 9;
+  string auth_header_env = 10;
+  uint32 request_timeout_ms = 11;
+  bool allow_insecure_http = 12;
+  bool allow_object_store_backend = 13;
 }
 
 message EnvelopeQueueMetadata {

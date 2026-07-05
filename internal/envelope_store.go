@@ -3,7 +3,9 @@ package internal
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +23,8 @@ const (
 	envelopeStoreBackendMemory    = "memory"
 	envelopeStoreBackendLocalFile = "local_file"
 	envelopeStoreBackendSQLite    = "sqlite"
+	envelopeStoreBackendObject    = "object_store"
+	envelopeStoreSchemaVersion    = 1
 )
 
 type envelopeStoreModule struct {
@@ -35,6 +39,20 @@ type envelopeStore struct {
 	config *contracts.EnvelopeStoreConfig
 	state  envelopeStoreState
 	db     *sql.DB
+}
+
+type envelopeStorePersistedSnapshot struct {
+	SchemaVersion int                `json:"schema_version"`
+	StoreRef      string             `json:"store_ref"`
+	Checksum      string             `json:"checksum"`
+	State         envelopeStoreState `json:"state"`
+}
+
+type envelopeStoreObject struct {
+	SchemaVersion int                             `json:"schema_version"`
+	Backend       string                          `json:"backend"`
+	StoreRef      string                          `json:"store_ref"`
+	Snapshot      *envelopeStorePersistedSnapshot `json:"snapshot"`
 }
 
 type envelopeStoreState struct {
@@ -101,6 +119,16 @@ func newEnvelopeStoreModule(name string, cfg *contracts.EnvelopeStoreConfig) (*e
 		if productionPolicyMode(cfg.GetPolicyMode()) {
 			return nil, fmt.Errorf("signal envelope store: production policy rejects sqlite backend")
 		}
+	case envelopeStoreBackendObject:
+		if !cfg.GetAllowObjectStoreBackend() {
+			return nil, fmt.Errorf("signal envelope store: object_store backend requires allow_object_store_backend")
+		}
+		if cfg.GetStoragePath() == "" {
+			return nil, fmt.Errorf("signal envelope store: storage_path is required")
+		}
+		if productionPolicyMode(cfg.GetPolicyMode()) {
+			return nil, fmt.Errorf("signal envelope store: production policy rejects object_store backend")
+		}
 	default:
 		return nil, fmt.Errorf("signal envelope store: unsupported backend %q", backend)
 	}
@@ -127,6 +155,11 @@ func (m *envelopeStoreModule) Init() error {
 		}
 		if err := store.loadSQLite(); err != nil {
 			_ = store.close()
+			return err
+		}
+	}
+	if m.config.GetBackend() == envelopeStoreBackendObject {
+		if err := store.loadObjectStore(); err != nil {
 			return err
 		}
 	}
@@ -436,6 +469,87 @@ func (s *envelopeStore) loadSQLite() error {
 	return nil
 }
 
+func (s *envelopeStore) loadObjectStore() error {
+	root := filepath.Join(s.config.GetStoragePath(), "envelopes")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return fmt.Errorf("signal envelope store: create object store dir: %w", err)
+	}
+	var loaded bool
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || entry.Name() != "snapshot.json" {
+			return nil
+		}
+		object, err := s.readObjectStoreSnapshot(path)
+		if err != nil {
+			return err
+		}
+		if object.StoreRef != s.storeRef() {
+			return nil
+		}
+		if path != s.objectStoreSnapshotPath() {
+			return fmt.Errorf("signal envelope store: object key mismatch for %q", safeEnvelopeStoreRefForError(s.storeRef()))
+		}
+		if loaded {
+			return fmt.Errorf("signal envelope store: object store contains duplicate snapshot for %q", safeEnvelopeStoreRefForError(s.storeRef()))
+		}
+		if object.Snapshot == nil {
+			return fmt.Errorf("signal envelope store: object snapshot is required")
+		}
+		if err := s.applySnapshot(*object.Snapshot); err != nil {
+			return err
+		}
+		loaded = true
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("signal envelope store: read object store: %w", err)
+	}
+	return nil
+}
+
+func (s *envelopeStore) readObjectStoreSnapshot(path string) (*envelopeStoreObject, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("signal envelope store: read object %q: %w", filepath.Base(path), err)
+	}
+	var object envelopeStoreObject
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return nil, fmt.Errorf("signal envelope store: decode object %q: %w", filepath.Base(path), err)
+	}
+	if object.SchemaVersion != envelopeStoreSchemaVersion {
+		return nil, fmt.Errorf("signal envelope store: unsupported object version %d", object.SchemaVersion)
+	}
+	if object.Backend != envelopeStoreBackendObject {
+		return nil, fmt.Errorf("signal envelope store: object backend=%q, want %q", object.Backend, envelopeStoreBackendObject)
+	}
+	if object.StoreRef == "" {
+		return nil, fmt.Errorf("signal envelope store: object store_ref is required")
+	}
+	return &object, nil
+}
+
+func (s *envelopeStore) applySnapshot(snapshot envelopeStorePersistedSnapshot) error {
+	if snapshot.SchemaVersion != envelopeStoreSchemaVersion {
+		return fmt.Errorf("signal envelope store: unsupported storage version %d", snapshot.SchemaVersion)
+	}
+	if snapshot.StoreRef != s.storeRef() {
+		return fmt.Errorf("signal envelope store: store_ref mismatch expected %q received %q", safeEnvelopeStoreRefForError(s.storeRef()), safeEnvelopeStoreRefForError(snapshot.StoreRef))
+	}
+	expected, err := envelopeStoreChecksum(snapshot.StoreRef, snapshot.State)
+	if err != nil {
+		return fmt.Errorf("signal envelope store: checksum storage: %w", err)
+	}
+	if snapshot.Checksum != expected {
+		return fmt.Errorf("signal envelope store: checksum mismatch")
+	}
+	normalizeEnvelopeStoreState(&snapshot.State)
+	s.state = snapshot.State
+	return nil
+}
+
 func (s *envelopeStore) persistLocked() error {
 	switch s.config.GetBackend() {
 	case envelopeStoreBackendMemory:
@@ -444,6 +558,8 @@ func (s *envelopeStore) persistLocked() error {
 		return s.persistLocalFileLocked()
 	case envelopeStoreBackendSQLite:
 		return s.persistSQLiteLocked()
+	case envelopeStoreBackendObject:
+		return s.persistObjectStoreLocked()
 	default:
 		return fmt.Errorf("signal envelope store: unsupported backend %q", s.config.GetBackend())
 	}
@@ -484,6 +600,58 @@ ON CONFLICT(store_ref) DO UPDATE SET version = excluded.version, state_json = ex
 		return fmt.Errorf("signal envelope store: write sqlite snapshot: %w", err)
 	}
 	return nil
+}
+
+func (s *envelopeStore) persistObjectStoreLocked() error {
+	snapshot, err := s.snapshotLocked()
+	if err != nil {
+		return err
+	}
+	object := envelopeStoreObject{
+		SchemaVersion: envelopeStoreSchemaVersion,
+		Backend:       envelopeStoreBackendObject,
+		StoreRef:      s.storeRef(),
+		Snapshot:      snapshot,
+	}
+	raw, err := json.MarshalIndent(object, "", "  ")
+	if err != nil {
+		return fmt.Errorf("signal envelope store: encode object: %w", err)
+	}
+	objectPath := s.objectStoreSnapshotPath()
+	if err := os.MkdirAll(filepath.Dir(objectPath), 0o700); err != nil {
+		return fmt.Errorf("signal envelope store: create object dir: %w", err)
+	}
+	tmp := objectPath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return fmt.Errorf("signal envelope store: write object temp: %w", err)
+	}
+	if err := os.Rename(tmp, objectPath); err != nil {
+		return fmt.Errorf("signal envelope store: replace object: %w", err)
+	}
+	return nil
+}
+
+func (s *envelopeStore) snapshotLocked() (*envelopeStorePersistedSnapshot, error) {
+	state := cloneEnvelopeStoreState(s.state)
+	checksum, err := envelopeStoreChecksum(s.storeRef(), state)
+	if err != nil {
+		return nil, fmt.Errorf("signal envelope store: checksum storage: %w", err)
+	}
+	return &envelopeStorePersistedSnapshot{
+		SchemaVersion: envelopeStoreSchemaVersion,
+		StoreRef:      s.storeRef(),
+		Checksum:      checksum,
+		State:         state,
+	}, nil
+}
+
+func (s *envelopeStore) objectStoreSnapshotPath() string {
+	sum := sha256.Sum256([]byte(s.storeRef()))
+	return filepath.Join(s.config.GetStoragePath(), "envelopes", hex.EncodeToString(sum[:]), "snapshot.json")
+}
+
+func (s *envelopeStore) storeRef() string {
+	return firstNonEmpty(s.config.GetStoreRef(), "default")
 }
 
 func (s *envelopeStore) close() error {
@@ -583,4 +751,58 @@ func cloneEnvelopeRecord(in *envelopeRecord) *envelopeRecord {
 	out := *in
 	out.Envelope = cloneSignalEnvelope(in.Envelope)
 	return &out
+}
+
+func cloneEnvelopeStoreState(in envelopeStoreState) envelopeStoreState {
+	out := envelopeStoreState{
+		Version: in.Version,
+		Outbox:  map[string]*envelopeRecord{},
+		Inbox:   map[string]*envelopeRecord{},
+	}
+	for ref, record := range in.Outbox {
+		out.Outbox[ref] = cloneEnvelopeRecord(record)
+	}
+	for ref, record := range in.Inbox {
+		out.Inbox[ref] = cloneEnvelopeRecord(record)
+	}
+	normalizeEnvelopeStoreState(&out)
+	return out
+}
+
+func normalizeEnvelopeStoreState(state *envelopeStoreState) {
+	if state.Version == 0 {
+		state.Version = envelopeStoreSchemaVersion
+	}
+	if state.Outbox == nil {
+		state.Outbox = map[string]*envelopeRecord{}
+	}
+	if state.Inbox == nil {
+		state.Inbox = map[string]*envelopeRecord{}
+	}
+}
+
+func envelopeStoreChecksum(storeRef string, state envelopeStoreState) (string, error) {
+	normalizeEnvelopeStoreState(&state)
+	raw, err := json.Marshal(struct {
+		SchemaVersion int                `json:"schema_version"`
+		StoreRef      string             `json:"store_ref"`
+		State         envelopeStoreState `json:"state"`
+	}{
+		SchemaVersion: envelopeStoreSchemaVersion,
+		StoreRef:      storeRef,
+		State:         state,
+	})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+func safeEnvelopeStoreRefForError(ref string) string {
+	if len(ref) <= 64 {
+		return ref
+	}
+	sum := sha256.Sum256([]byte(ref))
+	return "sha256:" + hex.EncodeToString(sum[:8])
 }
