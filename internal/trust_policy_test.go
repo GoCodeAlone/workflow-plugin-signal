@@ -17,8 +17,8 @@ func TestSignalTrustPolicyCheckAllowsTrustedAndDeniesChanged(t *testing.T) {
 	first := observeTrustForTest(t, "trust-main", trustRef, trustTestRemoteKey, "trust_on_first_use")
 
 	allowed := trustPolicyCheckForTest(t, &contracts.SignalTrustPolicyCheckInput{TrustRef: trustRef})
-	if !allowed.Output.GetAllowed() || allowed.Output.GetReason() != "trusted" || allowed.Output.GetRecordRef() != first.Output.GetRecordRef() {
-		t.Fatalf("allowed policy = %+v, want trusted record %q", allowed.Output, first.Output.GetRecordRef())
+	if !allowed.Output.GetAllowed() || allowed.Output.GetReason() != "new_trust" || allowed.Output.GetRecordRef() != first.Output.GetRecordRef() {
+		t.Fatalf("allowed policy = %+v, want new_trust record %q", allowed.Output, first.Output.GetRecordRef())
 	}
 	if !strings.HasPrefix(allowed.Output.GetPolicyRef(), "signal-trust-policy://") {
 		t.Fatalf("policy_ref = %q", allowed.Output.GetPolicyRef())

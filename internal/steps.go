@@ -258,6 +258,57 @@ func ExecuteSignalTrustHistory(
 	}, nil
 }
 
+// ExecuteSignalTrustPolicyCheck evaluates stored trust state before an app
+// proceeds to send, seal, fan out, queue, or transport encrypted data.
+func ExecuteSignalTrustPolicyCheck(
+	ctx context.Context,
+	req sdk.TypedStepRequest[*contracts.SignalTrustPolicyCheckConfig, *contracts.SignalTrustPolicyCheckInput],
+) (*sdk.TypedStepResult[*contracts.SignalTrustPolicyCheckOutput], error) {
+	_ = ctx
+	if req.Input == nil {
+		return nil, fmt.Errorf("signal trust policy check: missing input")
+	}
+	storeRef := firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef())
+	store, err := lookupSignalTrustStore(storeRef)
+	if err != nil {
+		return nil, fmt.Errorf("signal trust policy check: %w", err)
+	}
+	allowedStatuses := req.Input.GetAllowedLastStatuses()
+	if len(allowedStatuses) == 0 {
+		allowedStatuses = req.Config.GetAllowedLastStatuses()
+	}
+	result, err := store.policyCheck(signalTrustPolicyCheckRequest{
+		trustRef:                  req.Input.GetTrustRef(),
+		requiredRecordRef:         req.Input.GetRequiredRecordRef(),
+		allowedLastStatuses:       allowedStatuses,
+		maxLastObservedAgeSeconds: firstNonZero(req.Input.GetMaxLastObservedAgeSeconds(), req.Config.GetMaxLastObservedAgeSeconds()),
+		allowLegacyRecord:         req.Input.GetAllowLegacyRecord() || req.Config.GetAllowLegacyRecord(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	output := &contracts.SignalTrustPolicyCheckOutput{
+		Allowed:            result.allowed,
+		Reason:             result.reason,
+		TrustRef:           req.Input.GetTrustRef(),
+		LastObservedAtUnix: result.lastObservedAtUnix,
+		PolicyRef:          result.policyRef,
+	}
+	if result.record != nil {
+		output.TrustRef = result.record.TrustRef
+		output.RecordRef = result.record.RecordRef
+	}
+	if result.lastEvent != nil {
+		output.LastEventRef = result.lastEvent.EventRef
+		output.LastStatus = result.lastEvent.Status
+	}
+	reportOnly := req.Input.GetReportOnly() || req.Config.GetReportOnly()
+	if !result.allowed && !reportOnly {
+		return nil, fmt.Errorf("signal trust policy check: %s", result.reason)
+	}
+	return &sdk.TypedStepResult[*contracts.SignalTrustPolicyCheckOutput]{Output: output}, nil
+}
+
 func matchSignalTrustExpected(policy, display, scannableHex, expectedDisplay, expectedScannableHex string) (bool, bool, error) {
 	if policy != signalTrustPolicyPinExpected {
 		return false, false, nil
