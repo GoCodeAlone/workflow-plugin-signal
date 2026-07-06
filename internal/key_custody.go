@@ -186,6 +186,9 @@ func resetServiceTestState() {
 	}
 	clear(signalEnvelopeStores)
 	signalEnvelopeStoresMu.Unlock()
+	signalDeviceDirectoriesMu.Lock()
+	clear(signalDeviceDirectories)
+	signalDeviceDirectoriesMu.Unlock()
 	signalServiceTestLedgerMu.Lock()
 	clear(signalServiceTestLedger)
 	signalServiceTestLedgerMu.Unlock()

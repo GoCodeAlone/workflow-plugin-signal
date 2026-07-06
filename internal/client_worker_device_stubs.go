@@ -11,14 +11,6 @@ import (
 	contracts "github.com/GoCodeAlone/workflow-plugin-signal/internal/contracts"
 )
 
-type deviceDirectoryModule struct {
-	lifecycleModule
-}
-
-func newDeviceDirectoryModule(string, *contracts.DeviceDirectoryConfig) (*deviceDirectoryModule, error) {
-	return &deviceDirectoryModule{}, nil
-}
-
 func ExecuteSignalOutboxHandoffBatch(_ context.Context, req sdk.TypedStepRequest[*contracts.OutboxHandoffBatchConfig, *contracts.OutboxHandoffBatchInput]) (*sdk.TypedStepResult[*contracts.OutboxHandoffBatchOutput], error) {
 	cfg := req.Config
 	if cfg == nil {
@@ -387,20 +379,4 @@ func ExecuteSignalInboxDeadLetterBatch(ctx context.Context, req sdk.TypedStepReq
 		results = append(results, result.Output)
 	}
 	return &sdk.TypedStepResult[*contracts.InboxDeadLetterBatchOutput]{Output: &contracts.InboxDeadLetterBatchOutput{Items: results, DeadLetteredCount: uint32(len(results))}}, nil
-}
-
-func ExecuteSignalDevicePublish(context.Context, sdk.TypedStepRequest[*contracts.DevicePublishConfig, *contracts.DevicePublishInput]) (*sdk.TypedStepResult[*contracts.DevicePublishOutput], error) {
-	return nil, fmt.Errorf("signal device publish: not implemented")
-}
-
-func ExecuteSignalDeviceList(context.Context, sdk.TypedStepRequest[*contracts.DeviceListConfig, *contracts.DeviceListInput]) (*sdk.TypedStepResult[*contracts.DeviceListOutput], error) {
-	return nil, fmt.Errorf("signal device list: not implemented")
-}
-
-func ExecuteSignalDeviceRevoke(context.Context, sdk.TypedStepRequest[*contracts.DeviceRevokeConfig, *contracts.DeviceRevokeInput]) (*sdk.TypedStepResult[*contracts.DeviceRevokeOutput], error) {
-	return nil, fmt.Errorf("signal device revoke: not implemented")
-}
-
-func ExecuteSignalDeviceFanoutPrepare(context.Context, sdk.TypedStepRequest[*contracts.DeviceFanoutPrepareConfig, *contracts.DeviceFanoutPrepareInput]) (*sdk.TypedStepResult[*contracts.DeviceFanoutPrepareOutput], error) {
-	return nil, fmt.Errorf("signal device fanout prepare: not implemented")
 }

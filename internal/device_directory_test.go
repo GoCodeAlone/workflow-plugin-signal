@@ -38,9 +38,9 @@ func TestDeviceDirectoryPublishListRevokeAndFanout(t *testing.T) {
 		Input: &contracts.DevicePublishInput{
 			AccountRef:     "account://team/a",
 			DeviceRef:      "device://team/a/1",
-			IdentityRef:    "identity://team/a/1",
+			IdentityRef:    first.Output.GetIdentityRef(),
 			DeviceId:       1,
-			Bundle:         preKeyBundleForDeviceTest("identity://team/a/1", 1),
+			Bundle:         first.Output.GetBundle(),
 			IdempotencyKey: "publish-device://team/a/1",
 			PublishedByRef: "operator://devices/test",
 		},
