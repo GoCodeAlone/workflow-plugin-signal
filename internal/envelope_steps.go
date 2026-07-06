@@ -82,12 +82,66 @@ func ExecuteSignalOutboxRelease(
 	if err != nil {
 		return nil, err
 	}
-	record, err := store.releaseOutbox(req.Input)
+	deadLetterOnMaxAttempts := req.Config.GetDeadLetterOnMaxAttempts() || req.Input.GetDeadLetterOnMaxAttempts()
+	record, err := store.releaseOutbox(req.Input, deadLetterOnMaxAttempts)
 	if err != nil {
 		return nil, err
 	}
 	return &sdk.TypedStepResult[*contracts.OutboxReleaseOutput]{
 		Output: &contracts.OutboxReleaseOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalEnvelopeStatus(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput],
+) (*sdk.TypedStepResult[*contracts.EnvelopeStatusOutput], error) {
+	input := &contracts.EnvelopeStatusInput{
+		StoreRef:     firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		Queue:        firstNonEmpty(req.Input.GetQueue(), req.Config.GetQueue()),
+		Status:       firstNonEmpty(req.Input.GetStatus(), req.Config.GetStatus()),
+		EnvelopeRef:  firstNonEmpty(req.Input.GetEnvelopeRef(), req.Config.GetEnvelopeRef()),
+		MessageRef:   firstNonEmpty(req.Input.GetMessageRef(), req.Config.GetMessageRef()),
+		SenderRef:    firstNonEmpty(req.Input.GetSenderRef(), req.Config.GetSenderRef()),
+		RecipientRef: firstNonEmpty(req.Input.GetRecipientRef(), req.Config.GetRecipientRef()),
+		Limit:        firstNonZero(req.Input.GetLimit(), req.Config.GetLimit()),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	items, truncated, err := store.status(input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.EnvelopeStatusOutput]{
+		Output: &contracts.EnvelopeStatusOutput{
+			Items:     items,
+			Count:     uint32(len(items)),
+			Truncated: truncated,
+			StatusRef: "signal-envelope-status://" + sanitizeEnvelopeRefPart(input.GetStoreRef()),
+		},
+	}, nil
+}
+
+func ExecuteSignalOutboxDeadLetter(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.OutboxDeadLetterConfig, *contracts.OutboxDeadLetterInput],
+) (*sdk.TypedStepResult[*contracts.OutboxDeadLetterOutput], error) {
+	store, err := lookupSignalEnvelopeStore(firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()))
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.deadLetterOutbox(req.Input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.OutboxDeadLetterOutput]{
+		Output: &contracts.OutboxDeadLetterOutput{
 			EnvelopeRef: record.EnvelopeRef,
 			Status:      record.Status,
 			Metadata:    envelopeMetadata(record),

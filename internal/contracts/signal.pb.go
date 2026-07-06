@@ -5074,25 +5074,32 @@ func (x *EnvelopeStoreConfig) GetAllowObjectStoreBackend() bool {
 }
 
 type EnvelopeQueueMetadata struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	EnvelopeRef    string                 `protobuf:"bytes,1,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
-	Queue          string                 `protobuf:"bytes,2,opt,name=queue,proto3" json:"queue,omitempty"`
-	Status         string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
-	SenderRef      string                 `protobuf:"bytes,4,opt,name=sender_ref,json=senderRef,proto3" json:"sender_ref,omitempty"`
-	RecipientRef   string                 `protobuf:"bytes,5,opt,name=recipient_ref,json=recipientRef,proto3" json:"recipient_ref,omitempty"`
-	CustodyRef     string                 `protobuf:"bytes,6,opt,name=custody_ref,json=custodyRef,proto3" json:"custody_ref,omitempty"`
-	AuthzRef       string                 `protobuf:"bytes,7,opt,name=authz_ref,json=authzRef,proto3" json:"authz_ref,omitempty"`
-	MessageRef     string                 `protobuf:"bytes,8,opt,name=message_ref,json=messageRef,proto3" json:"message_ref,omitempty"`
-	CreatedAtUnix  int64                  `protobuf:"varint,9,opt,name=created_at_unix,json=createdAtUnix,proto3" json:"created_at_unix,omitempty"`
-	ClaimedAtUnix  int64                  `protobuf:"varint,10,opt,name=claimed_at_unix,json=claimedAtUnix,proto3" json:"claimed_at_unix,omitempty"`
-	ReceivedAtUnix int64                  `protobuf:"varint,11,opt,name=received_at_unix,json=receivedAtUnix,proto3" json:"received_at_unix,omitempty"`
-	LeaseRef       string                 `protobuf:"bytes,12,opt,name=lease_ref,json=leaseRef,proto3" json:"lease_ref,omitempty"`
-	AckedAtUnix    int64                  `protobuf:"varint,13,opt,name=acked_at_unix,json=ackedAtUnix,proto3" json:"acked_at_unix,omitempty"`
-	ReleasedAtUnix int64                  `protobuf:"varint,14,opt,name=released_at_unix,json=releasedAtUnix,proto3" json:"released_at_unix,omitempty"`
-	AttemptCount   uint32                 `protobuf:"varint,15,opt,name=attempt_count,json=attemptCount,proto3" json:"attempt_count,omitempty"`
-	LastErrorRef   string                 `protobuf:"bytes,16,opt,name=last_error_ref,json=lastErrorRef,proto3" json:"last_error_ref,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	EnvelopeRef        string                 `protobuf:"bytes,1,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
+	Queue              string                 `protobuf:"bytes,2,opt,name=queue,proto3" json:"queue,omitempty"`
+	Status             string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	SenderRef          string                 `protobuf:"bytes,4,opt,name=sender_ref,json=senderRef,proto3" json:"sender_ref,omitempty"`
+	RecipientRef       string                 `protobuf:"bytes,5,opt,name=recipient_ref,json=recipientRef,proto3" json:"recipient_ref,omitempty"`
+	CustodyRef         string                 `protobuf:"bytes,6,opt,name=custody_ref,json=custodyRef,proto3" json:"custody_ref,omitempty"`
+	AuthzRef           string                 `protobuf:"bytes,7,opt,name=authz_ref,json=authzRef,proto3" json:"authz_ref,omitempty"`
+	MessageRef         string                 `protobuf:"bytes,8,opt,name=message_ref,json=messageRef,proto3" json:"message_ref,omitempty"`
+	CreatedAtUnix      int64                  `protobuf:"varint,9,opt,name=created_at_unix,json=createdAtUnix,proto3" json:"created_at_unix,omitempty"`
+	ClaimedAtUnix      int64                  `protobuf:"varint,10,opt,name=claimed_at_unix,json=claimedAtUnix,proto3" json:"claimed_at_unix,omitempty"`
+	ReceivedAtUnix     int64                  `protobuf:"varint,11,opt,name=received_at_unix,json=receivedAtUnix,proto3" json:"received_at_unix,omitempty"`
+	LeaseRef           string                 `protobuf:"bytes,12,opt,name=lease_ref,json=leaseRef,proto3" json:"lease_ref,omitempty"`
+	AckedAtUnix        int64                  `protobuf:"varint,13,opt,name=acked_at_unix,json=ackedAtUnix,proto3" json:"acked_at_unix,omitempty"`
+	ReleasedAtUnix     int64                  `protobuf:"varint,14,opt,name=released_at_unix,json=releasedAtUnix,proto3" json:"released_at_unix,omitempty"`
+	AttemptCount       uint32                 `protobuf:"varint,15,opt,name=attempt_count,json=attemptCount,proto3" json:"attempt_count,omitempty"`
+	LastErrorRef       string                 `protobuf:"bytes,16,opt,name=last_error_ref,json=lastErrorRef,proto3" json:"last_error_ref,omitempty"`
+	DeadLetteredAtUnix int64                  `protobuf:"varint,17,opt,name=dead_lettered_at_unix,json=deadLetteredAtUnix,proto3" json:"dead_lettered_at_unix,omitempty"`
+	DeadLetteredByRef  string                 `protobuf:"bytes,18,opt,name=dead_lettered_by_ref,json=deadLetteredByRef,proto3" json:"dead_lettered_by_ref,omitempty"`
+	ReasonRef          string                 `protobuf:"bytes,19,opt,name=reason_ref,json=reasonRef,proto3" json:"reason_ref,omitempty"`
+	LastErrorRefSha256 string                 `protobuf:"bytes,20,opt,name=last_error_ref_sha256,json=lastErrorRefSha256,proto3" json:"last_error_ref_sha256,omitempty"`
+	LastErrorRedacted  bool                   `protobuf:"varint,21,opt,name=last_error_redacted,json=lastErrorRedacted,proto3" json:"last_error_redacted,omitempty"`
+	ReasonRefSha256    string                 `protobuf:"bytes,22,opt,name=reason_ref_sha256,json=reasonRefSha256,proto3" json:"reason_ref_sha256,omitempty"`
+	ReasonRedacted     bool                   `protobuf:"varint,23,opt,name=reason_redacted,json=reasonRedacted,proto3" json:"reason_redacted,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *EnvelopeQueueMetadata) Reset() {
@@ -5237,6 +5244,519 @@ func (x *EnvelopeQueueMetadata) GetLastErrorRef() string {
 	return ""
 }
 
+func (x *EnvelopeQueueMetadata) GetDeadLetteredAtUnix() int64 {
+	if x != nil {
+		return x.DeadLetteredAtUnix
+	}
+	return 0
+}
+
+func (x *EnvelopeQueueMetadata) GetDeadLetteredByRef() string {
+	if x != nil {
+		return x.DeadLetteredByRef
+	}
+	return ""
+}
+
+func (x *EnvelopeQueueMetadata) GetReasonRef() string {
+	if x != nil {
+		return x.ReasonRef
+	}
+	return ""
+}
+
+func (x *EnvelopeQueueMetadata) GetLastErrorRefSha256() string {
+	if x != nil {
+		return x.LastErrorRefSha256
+	}
+	return ""
+}
+
+func (x *EnvelopeQueueMetadata) GetLastErrorRedacted() bool {
+	if x != nil {
+		return x.LastErrorRedacted
+	}
+	return false
+}
+
+func (x *EnvelopeQueueMetadata) GetReasonRefSha256() string {
+	if x != nil {
+		return x.ReasonRefSha256
+	}
+	return ""
+}
+
+func (x *EnvelopeQueueMetadata) GetReasonRedacted() bool {
+	if x != nil {
+		return x.ReasonRedacted
+	}
+	return false
+}
+
+type EnvelopeStatusConfig struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StoreRef      string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
+	Queue         string                 `protobuf:"bytes,2,opt,name=queue,proto3" json:"queue,omitempty"`
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	EnvelopeRef   string                 `protobuf:"bytes,4,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
+	MessageRef    string                 `protobuf:"bytes,5,opt,name=message_ref,json=messageRef,proto3" json:"message_ref,omitempty"`
+	SenderRef     string                 `protobuf:"bytes,6,opt,name=sender_ref,json=senderRef,proto3" json:"sender_ref,omitempty"`
+	RecipientRef  string                 `protobuf:"bytes,7,opt,name=recipient_ref,json=recipientRef,proto3" json:"recipient_ref,omitempty"`
+	Limit         uint32                 `protobuf:"varint,8,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnvelopeStatusConfig) Reset() {
+	*x = EnvelopeStatusConfig{}
+	mi := &file_internal_contracts_signal_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnvelopeStatusConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnvelopeStatusConfig) ProtoMessage() {}
+
+func (x *EnvelopeStatusConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_contracts_signal_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnvelopeStatusConfig.ProtoReflect.Descriptor instead.
+func (*EnvelopeStatusConfig) Descriptor() ([]byte, []int) {
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *EnvelopeStatusConfig) GetStoreRef() string {
+	if x != nil {
+		return x.StoreRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusConfig) GetQueue() string {
+	if x != nil {
+		return x.Queue
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusConfig) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusConfig) GetEnvelopeRef() string {
+	if x != nil {
+		return x.EnvelopeRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusConfig) GetMessageRef() string {
+	if x != nil {
+		return x.MessageRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusConfig) GetSenderRef() string {
+	if x != nil {
+		return x.SenderRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusConfig) GetRecipientRef() string {
+	if x != nil {
+		return x.RecipientRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusConfig) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type EnvelopeStatusInput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StoreRef      string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
+	Queue         string                 `protobuf:"bytes,2,opt,name=queue,proto3" json:"queue,omitempty"`
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	EnvelopeRef   string                 `protobuf:"bytes,4,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
+	MessageRef    string                 `protobuf:"bytes,5,opt,name=message_ref,json=messageRef,proto3" json:"message_ref,omitempty"`
+	SenderRef     string                 `protobuf:"bytes,6,opt,name=sender_ref,json=senderRef,proto3" json:"sender_ref,omitempty"`
+	RecipientRef  string                 `protobuf:"bytes,7,opt,name=recipient_ref,json=recipientRef,proto3" json:"recipient_ref,omitempty"`
+	Limit         uint32                 `protobuf:"varint,8,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnvelopeStatusInput) Reset() {
+	*x = EnvelopeStatusInput{}
+	mi := &file_internal_contracts_signal_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnvelopeStatusInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnvelopeStatusInput) ProtoMessage() {}
+
+func (x *EnvelopeStatusInput) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_contracts_signal_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnvelopeStatusInput.ProtoReflect.Descriptor instead.
+func (*EnvelopeStatusInput) Descriptor() ([]byte, []int) {
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *EnvelopeStatusInput) GetStoreRef() string {
+	if x != nil {
+		return x.StoreRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusInput) GetQueue() string {
+	if x != nil {
+		return x.Queue
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusInput) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusInput) GetEnvelopeRef() string {
+	if x != nil {
+		return x.EnvelopeRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusInput) GetMessageRef() string {
+	if x != nil {
+		return x.MessageRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusInput) GetSenderRef() string {
+	if x != nil {
+		return x.SenderRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusInput) GetRecipientRef() string {
+	if x != nil {
+		return x.RecipientRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusInput) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type EnvelopeStatusItem struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	EnvelopeRef        string                 `protobuf:"bytes,1,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
+	Queue              string                 `protobuf:"bytes,2,opt,name=queue,proto3" json:"queue,omitempty"`
+	Status             string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	SenderRef          string                 `protobuf:"bytes,4,opt,name=sender_ref,json=senderRef,proto3" json:"sender_ref,omitempty"`
+	RecipientRef       string                 `protobuf:"bytes,5,opt,name=recipient_ref,json=recipientRef,proto3" json:"recipient_ref,omitempty"`
+	MessageRef         string                 `protobuf:"bytes,6,opt,name=message_ref,json=messageRef,proto3" json:"message_ref,omitempty"`
+	CreatedAtUnix      int64                  `protobuf:"varint,7,opt,name=created_at_unix,json=createdAtUnix,proto3" json:"created_at_unix,omitempty"`
+	ClaimedAtUnix      int64                  `protobuf:"varint,8,opt,name=claimed_at_unix,json=claimedAtUnix,proto3" json:"claimed_at_unix,omitempty"`
+	ReceivedAtUnix     int64                  `protobuf:"varint,9,opt,name=received_at_unix,json=receivedAtUnix,proto3" json:"received_at_unix,omitempty"`
+	AckedAtUnix        int64                  `protobuf:"varint,10,opt,name=acked_at_unix,json=ackedAtUnix,proto3" json:"acked_at_unix,omitempty"`
+	ReleasedAtUnix     int64                  `protobuf:"varint,11,opt,name=released_at_unix,json=releasedAtUnix,proto3" json:"released_at_unix,omitempty"`
+	DeadLetteredAtUnix int64                  `protobuf:"varint,12,opt,name=dead_lettered_at_unix,json=deadLetteredAtUnix,proto3" json:"dead_lettered_at_unix,omitempty"`
+	AttemptCount       uint32                 `protobuf:"varint,13,opt,name=attempt_count,json=attemptCount,proto3" json:"attempt_count,omitempty"`
+	LastErrorRef       string                 `protobuf:"bytes,14,opt,name=last_error_ref,json=lastErrorRef,proto3" json:"last_error_ref,omitempty"`
+	LastErrorRefSha256 string                 `protobuf:"bytes,15,opt,name=last_error_ref_sha256,json=lastErrorRefSha256,proto3" json:"last_error_ref_sha256,omitempty"`
+	LastErrorRedacted  bool                   `protobuf:"varint,16,opt,name=last_error_redacted,json=lastErrorRedacted,proto3" json:"last_error_redacted,omitempty"`
+	ReasonRef          string                 `protobuf:"bytes,17,opt,name=reason_ref,json=reasonRef,proto3" json:"reason_ref,omitempty"`
+	ReasonRefSha256    string                 `protobuf:"bytes,18,opt,name=reason_ref_sha256,json=reasonRefSha256,proto3" json:"reason_ref_sha256,omitempty"`
+	ReasonRedacted     bool                   `protobuf:"varint,19,opt,name=reason_redacted,json=reasonRedacted,proto3" json:"reason_redacted,omitempty"`
+	DeadLetteredByRef  string                 `protobuf:"bytes,20,opt,name=dead_lettered_by_ref,json=deadLetteredByRef,proto3" json:"dead_lettered_by_ref,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *EnvelopeStatusItem) Reset() {
+	*x = EnvelopeStatusItem{}
+	mi := &file_internal_contracts_signal_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnvelopeStatusItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnvelopeStatusItem) ProtoMessage() {}
+
+func (x *EnvelopeStatusItem) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_contracts_signal_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnvelopeStatusItem.ProtoReflect.Descriptor instead.
+func (*EnvelopeStatusItem) Descriptor() ([]byte, []int) {
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{66}
+}
+
+func (x *EnvelopeStatusItem) GetEnvelopeRef() string {
+	if x != nil {
+		return x.EnvelopeRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetQueue() string {
+	if x != nil {
+		return x.Queue
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetSenderRef() string {
+	if x != nil {
+		return x.SenderRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetRecipientRef() string {
+	if x != nil {
+		return x.RecipientRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetMessageRef() string {
+	if x != nil {
+		return x.MessageRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetCreatedAtUnix() int64 {
+	if x != nil {
+		return x.CreatedAtUnix
+	}
+	return 0
+}
+
+func (x *EnvelopeStatusItem) GetClaimedAtUnix() int64 {
+	if x != nil {
+		return x.ClaimedAtUnix
+	}
+	return 0
+}
+
+func (x *EnvelopeStatusItem) GetReceivedAtUnix() int64 {
+	if x != nil {
+		return x.ReceivedAtUnix
+	}
+	return 0
+}
+
+func (x *EnvelopeStatusItem) GetAckedAtUnix() int64 {
+	if x != nil {
+		return x.AckedAtUnix
+	}
+	return 0
+}
+
+func (x *EnvelopeStatusItem) GetReleasedAtUnix() int64 {
+	if x != nil {
+		return x.ReleasedAtUnix
+	}
+	return 0
+}
+
+func (x *EnvelopeStatusItem) GetDeadLetteredAtUnix() int64 {
+	if x != nil {
+		return x.DeadLetteredAtUnix
+	}
+	return 0
+}
+
+func (x *EnvelopeStatusItem) GetAttemptCount() uint32 {
+	if x != nil {
+		return x.AttemptCount
+	}
+	return 0
+}
+
+func (x *EnvelopeStatusItem) GetLastErrorRef() string {
+	if x != nil {
+		return x.LastErrorRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetLastErrorRefSha256() string {
+	if x != nil {
+		return x.LastErrorRefSha256
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetLastErrorRedacted() bool {
+	if x != nil {
+		return x.LastErrorRedacted
+	}
+	return false
+}
+
+func (x *EnvelopeStatusItem) GetReasonRef() string {
+	if x != nil {
+		return x.ReasonRef
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetReasonRefSha256() string {
+	if x != nil {
+		return x.ReasonRefSha256
+	}
+	return ""
+}
+
+func (x *EnvelopeStatusItem) GetReasonRedacted() bool {
+	if x != nil {
+		return x.ReasonRedacted
+	}
+	return false
+}
+
+func (x *EnvelopeStatusItem) GetDeadLetteredByRef() string {
+	if x != nil {
+		return x.DeadLetteredByRef
+	}
+	return ""
+}
+
+type EnvelopeStatusOutput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*EnvelopeStatusItem  `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	Count         uint32                 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	Truncated     bool                   `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	StatusRef     string                 `protobuf:"bytes,4,opt,name=status_ref,json=statusRef,proto3" json:"status_ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnvelopeStatusOutput) Reset() {
+	*x = EnvelopeStatusOutput{}
+	mi := &file_internal_contracts_signal_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnvelopeStatusOutput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnvelopeStatusOutput) ProtoMessage() {}
+
+func (x *EnvelopeStatusOutput) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_contracts_signal_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnvelopeStatusOutput.ProtoReflect.Descriptor instead.
+func (*EnvelopeStatusOutput) Descriptor() ([]byte, []int) {
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *EnvelopeStatusOutput) GetItems() []*EnvelopeStatusItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *EnvelopeStatusOutput) GetCount() uint32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *EnvelopeStatusOutput) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *EnvelopeStatusOutput) GetStatusRef() string {
+	if x != nil {
+		return x.StatusRef
+	}
+	return ""
+}
+
 type OutboxEnqueueConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	StoreRef      string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
@@ -5246,7 +5766,7 @@ type OutboxEnqueueConfig struct {
 
 func (x *OutboxEnqueueConfig) Reset() {
 	*x = OutboxEnqueueConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[64]
+	mi := &file_internal_contracts_signal_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5258,7 +5778,7 @@ func (x *OutboxEnqueueConfig) String() string {
 func (*OutboxEnqueueConfig) ProtoMessage() {}
 
 func (x *OutboxEnqueueConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[64]
+	mi := &file_internal_contracts_signal_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5271,7 +5791,7 @@ func (x *OutboxEnqueueConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxEnqueueConfig.ProtoReflect.Descriptor instead.
 func (*OutboxEnqueueConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{64}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *OutboxEnqueueConfig) GetStoreRef() string {
@@ -5298,7 +5818,7 @@ type OutboxEnqueueInput struct {
 
 func (x *OutboxEnqueueInput) Reset() {
 	*x = OutboxEnqueueInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[65]
+	mi := &file_internal_contracts_signal_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5310,7 +5830,7 @@ func (x *OutboxEnqueueInput) String() string {
 func (*OutboxEnqueueInput) ProtoMessage() {}
 
 func (x *OutboxEnqueueInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[65]
+	mi := &file_internal_contracts_signal_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5323,7 +5843,7 @@ func (x *OutboxEnqueueInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxEnqueueInput.ProtoReflect.Descriptor instead.
 func (*OutboxEnqueueInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{65}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *OutboxEnqueueInput) GetStoreRef() string {
@@ -5400,7 +5920,7 @@ type OutboxEnqueueOutput struct {
 
 func (x *OutboxEnqueueOutput) Reset() {
 	*x = OutboxEnqueueOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[66]
+	mi := &file_internal_contracts_signal_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5412,7 +5932,7 @@ func (x *OutboxEnqueueOutput) String() string {
 func (*OutboxEnqueueOutput) ProtoMessage() {}
 
 func (x *OutboxEnqueueOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[66]
+	mi := &file_internal_contracts_signal_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5425,7 +5945,7 @@ func (x *OutboxEnqueueOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxEnqueueOutput.ProtoReflect.Descriptor instead.
 func (*OutboxEnqueueOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{66}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *OutboxEnqueueOutput) GetEnvelopeRef() string {
@@ -5458,7 +5978,7 @@ type OutboxClaimConfig struct {
 
 func (x *OutboxClaimConfig) Reset() {
 	*x = OutboxClaimConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[67]
+	mi := &file_internal_contracts_signal_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5470,7 +5990,7 @@ func (x *OutboxClaimConfig) String() string {
 func (*OutboxClaimConfig) ProtoMessage() {}
 
 func (x *OutboxClaimConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[67]
+	mi := &file_internal_contracts_signal_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5483,7 +6003,7 @@ func (x *OutboxClaimConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxClaimConfig.ProtoReflect.Descriptor instead.
 func (*OutboxClaimConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{67}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *OutboxClaimConfig) GetStoreRef() string {
@@ -5506,7 +6026,7 @@ type OutboxClaimInput struct {
 
 func (x *OutboxClaimInput) Reset() {
 	*x = OutboxClaimInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[68]
+	mi := &file_internal_contracts_signal_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5518,7 +6038,7 @@ func (x *OutboxClaimInput) String() string {
 func (*OutboxClaimInput) ProtoMessage() {}
 
 func (x *OutboxClaimInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[68]
+	mi := &file_internal_contracts_signal_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5531,7 +6051,7 @@ func (x *OutboxClaimInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxClaimInput.ProtoReflect.Descriptor instead.
 func (*OutboxClaimInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{68}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *OutboxClaimInput) GetStoreRef() string {
@@ -5582,7 +6102,7 @@ type OutboxClaimOutput struct {
 
 func (x *OutboxClaimOutput) Reset() {
 	*x = OutboxClaimOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[69]
+	mi := &file_internal_contracts_signal_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5594,7 +6114,7 @@ func (x *OutboxClaimOutput) String() string {
 func (*OutboxClaimOutput) ProtoMessage() {}
 
 func (x *OutboxClaimOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[69]
+	mi := &file_internal_contracts_signal_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5607,7 +6127,7 @@ func (x *OutboxClaimOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxClaimOutput.ProtoReflect.Descriptor instead.
 func (*OutboxClaimOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{69}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *OutboxClaimOutput) GetEnvelopeRef() string {
@@ -5668,7 +6188,7 @@ type SignalTransportEnvelope struct {
 
 func (x *SignalTransportEnvelope) Reset() {
 	*x = SignalTransportEnvelope{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[70]
+	mi := &file_internal_contracts_signal_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5680,7 +6200,7 @@ func (x *SignalTransportEnvelope) String() string {
 func (*SignalTransportEnvelope) ProtoMessage() {}
 
 func (x *SignalTransportEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[70]
+	mi := &file_internal_contracts_signal_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5693,7 +6213,7 @@ func (x *SignalTransportEnvelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignalTransportEnvelope.ProtoReflect.Descriptor instead.
 func (*SignalTransportEnvelope) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{70}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *SignalTransportEnvelope) GetSchemaVersion() string {
@@ -5814,7 +6334,7 @@ type OutboxHandoffConfig struct {
 
 func (x *OutboxHandoffConfig) Reset() {
 	*x = OutboxHandoffConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[71]
+	mi := &file_internal_contracts_signal_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5826,7 +6346,7 @@ func (x *OutboxHandoffConfig) String() string {
 func (*OutboxHandoffConfig) ProtoMessage() {}
 
 func (x *OutboxHandoffConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[71]
+	mi := &file_internal_contracts_signal_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5839,7 +6359,7 @@ func (x *OutboxHandoffConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxHandoffConfig.ProtoReflect.Descriptor instead.
 func (*OutboxHandoffConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{71}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *OutboxHandoffConfig) GetStoreRef() string {
@@ -5896,7 +6416,7 @@ type OutboxHandoffInput struct {
 
 func (x *OutboxHandoffInput) Reset() {
 	*x = OutboxHandoffInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[72]
+	mi := &file_internal_contracts_signal_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5908,7 +6428,7 @@ func (x *OutboxHandoffInput) String() string {
 func (*OutboxHandoffInput) ProtoMessage() {}
 
 func (x *OutboxHandoffInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[72]
+	mi := &file_internal_contracts_signal_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5921,7 +6441,7 @@ func (x *OutboxHandoffInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxHandoffInput.ProtoReflect.Descriptor instead.
 func (*OutboxHandoffInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{72}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *OutboxHandoffInput) GetStoreRef() string {
@@ -6019,7 +6539,7 @@ type OutboxHandoffOutput struct {
 
 func (x *OutboxHandoffOutput) Reset() {
 	*x = OutboxHandoffOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[73]
+	mi := &file_internal_contracts_signal_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6031,7 +6551,7 @@ func (x *OutboxHandoffOutput) String() string {
 func (*OutboxHandoffOutput) ProtoMessage() {}
 
 func (x *OutboxHandoffOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[73]
+	mi := &file_internal_contracts_signal_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6044,7 +6564,7 @@ func (x *OutboxHandoffOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxHandoffOutput.ProtoReflect.Descriptor instead.
 func (*OutboxHandoffOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{73}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *OutboxHandoffOutput) GetDeliveryRef() string {
@@ -6131,7 +6651,7 @@ type TransportAdmitConfig struct {
 
 func (x *TransportAdmitConfig) Reset() {
 	*x = TransportAdmitConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[74]
+	mi := &file_internal_contracts_signal_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6143,7 +6663,7 @@ func (x *TransportAdmitConfig) String() string {
 func (*TransportAdmitConfig) ProtoMessage() {}
 
 func (x *TransportAdmitConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[74]
+	mi := &file_internal_contracts_signal_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6156,7 +6676,7 @@ func (x *TransportAdmitConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransportAdmitConfig.ProtoReflect.Descriptor instead.
 func (*TransportAdmitConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{74}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *TransportAdmitConfig) GetStoreRef() string {
@@ -6219,7 +6739,7 @@ type TransportAdmitInput struct {
 
 func (x *TransportAdmitInput) Reset() {
 	*x = TransportAdmitInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[75]
+	mi := &file_internal_contracts_signal_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6231,7 +6751,7 @@ func (x *TransportAdmitInput) String() string {
 func (*TransportAdmitInput) ProtoMessage() {}
 
 func (x *TransportAdmitInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[75]
+	mi := &file_internal_contracts_signal_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6244,7 +6764,7 @@ func (x *TransportAdmitInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransportAdmitInput.ProtoReflect.Descriptor instead.
 func (*TransportAdmitInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{75}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *TransportAdmitInput) GetStoreRef() string {
@@ -6333,7 +6853,7 @@ type TransportAdmitOutput struct {
 
 func (x *TransportAdmitOutput) Reset() {
 	*x = TransportAdmitOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[76]
+	mi := &file_internal_contracts_signal_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6345,7 +6865,7 @@ func (x *TransportAdmitOutput) String() string {
 func (*TransportAdmitOutput) ProtoMessage() {}
 
 func (x *TransportAdmitOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[76]
+	mi := &file_internal_contracts_signal_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6358,7 +6878,7 @@ func (x *TransportAdmitOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransportAdmitOutput.ProtoReflect.Descriptor instead.
 func (*TransportAdmitOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{76}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *TransportAdmitOutput) GetDeliveryRef() string {
@@ -6426,7 +6946,7 @@ type OutboxAckConfig struct {
 
 func (x *OutboxAckConfig) Reset() {
 	*x = OutboxAckConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[77]
+	mi := &file_internal_contracts_signal_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6438,7 +6958,7 @@ func (x *OutboxAckConfig) String() string {
 func (*OutboxAckConfig) ProtoMessage() {}
 
 func (x *OutboxAckConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[77]
+	mi := &file_internal_contracts_signal_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6451,7 +6971,7 @@ func (x *OutboxAckConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxAckConfig.ProtoReflect.Descriptor instead.
 func (*OutboxAckConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{77}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *OutboxAckConfig) GetStoreRef() string {
@@ -6474,7 +6994,7 @@ type OutboxAckInput struct {
 
 func (x *OutboxAckInput) Reset() {
 	*x = OutboxAckInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[78]
+	mi := &file_internal_contracts_signal_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6486,7 +7006,7 @@ func (x *OutboxAckInput) String() string {
 func (*OutboxAckInput) ProtoMessage() {}
 
 func (x *OutboxAckInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[78]
+	mi := &file_internal_contracts_signal_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6499,7 +7019,7 @@ func (x *OutboxAckInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxAckInput.ProtoReflect.Descriptor instead.
 func (*OutboxAckInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{78}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *OutboxAckInput) GetStoreRef() string {
@@ -6548,7 +7068,7 @@ type OutboxAckOutput struct {
 
 func (x *OutboxAckOutput) Reset() {
 	*x = OutboxAckOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[79]
+	mi := &file_internal_contracts_signal_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6560,7 +7080,7 @@ func (x *OutboxAckOutput) String() string {
 func (*OutboxAckOutput) ProtoMessage() {}
 
 func (x *OutboxAckOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[79]
+	mi := &file_internal_contracts_signal_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6573,7 +7093,7 @@ func (x *OutboxAckOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxAckOutput.ProtoReflect.Descriptor instead.
 func (*OutboxAckOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{79}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *OutboxAckOutput) GetEnvelopeRef() string {
@@ -6598,15 +7118,16 @@ func (x *OutboxAckOutput) GetMetadata() *EnvelopeQueueMetadata {
 }
 
 type OutboxReleaseConfig struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	StoreRef      string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	StoreRef                string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
+	DeadLetterOnMaxAttempts bool                   `protobuf:"varint,2,opt,name=dead_letter_on_max_attempts,json=deadLetterOnMaxAttempts,proto3" json:"dead_letter_on_max_attempts,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *OutboxReleaseConfig) Reset() {
 	*x = OutboxReleaseConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[80]
+	mi := &file_internal_contracts_signal_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6618,7 +7139,7 @@ func (x *OutboxReleaseConfig) String() string {
 func (*OutboxReleaseConfig) ProtoMessage() {}
 
 func (x *OutboxReleaseConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[80]
+	mi := &file_internal_contracts_signal_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6631,7 +7152,7 @@ func (x *OutboxReleaseConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxReleaseConfig.ProtoReflect.Descriptor instead.
 func (*OutboxReleaseConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{80}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *OutboxReleaseConfig) GetStoreRef() string {
@@ -6641,22 +7162,30 @@ func (x *OutboxReleaseConfig) GetStoreRef() string {
 	return ""
 }
 
+func (x *OutboxReleaseConfig) GetDeadLetterOnMaxAttempts() bool {
+	if x != nil {
+		return x.DeadLetterOnMaxAttempts
+	}
+	return false
+}
+
 type OutboxReleaseInput struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	StoreRef        string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
-	EnvelopeRef     string                 `protobuf:"bytes,2,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
-	LeaseRef        string                 `protobuf:"bytes,3,opt,name=lease_ref,json=leaseRef,proto3" json:"lease_ref,omitempty"`
-	ReleasedByRef   string                 `protobuf:"bytes,4,opt,name=released_by_ref,json=releasedByRef,proto3" json:"released_by_ref,omitempty"`
-	LastErrorRef    string                 `protobuf:"bytes,5,opt,name=last_error_ref,json=lastErrorRef,proto3" json:"last_error_ref,omitempty"`
-	MaxAttempts     uint32                 `protobuf:"varint,6,opt,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty"`
-	RequestedAtUnix int64                  `protobuf:"varint,7,opt,name=requested_at_unix,json=requestedAtUnix,proto3" json:"requested_at_unix,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	StoreRef                string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
+	EnvelopeRef             string                 `protobuf:"bytes,2,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
+	LeaseRef                string                 `protobuf:"bytes,3,opt,name=lease_ref,json=leaseRef,proto3" json:"lease_ref,omitempty"`
+	ReleasedByRef           string                 `protobuf:"bytes,4,opt,name=released_by_ref,json=releasedByRef,proto3" json:"released_by_ref,omitempty"`
+	LastErrorRef            string                 `protobuf:"bytes,5,opt,name=last_error_ref,json=lastErrorRef,proto3" json:"last_error_ref,omitempty"`
+	MaxAttempts             uint32                 `protobuf:"varint,6,opt,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty"`
+	RequestedAtUnix         int64                  `protobuf:"varint,7,opt,name=requested_at_unix,json=requestedAtUnix,proto3" json:"requested_at_unix,omitempty"`
+	DeadLetterOnMaxAttempts bool                   `protobuf:"varint,8,opt,name=dead_letter_on_max_attempts,json=deadLetterOnMaxAttempts,proto3" json:"dead_letter_on_max_attempts,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *OutboxReleaseInput) Reset() {
 	*x = OutboxReleaseInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[81]
+	mi := &file_internal_contracts_signal_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6668,7 +7197,7 @@ func (x *OutboxReleaseInput) String() string {
 func (*OutboxReleaseInput) ProtoMessage() {}
 
 func (x *OutboxReleaseInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[81]
+	mi := &file_internal_contracts_signal_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6681,7 +7210,7 @@ func (x *OutboxReleaseInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxReleaseInput.ProtoReflect.Descriptor instead.
 func (*OutboxReleaseInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{81}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *OutboxReleaseInput) GetStoreRef() string {
@@ -6733,6 +7262,13 @@ func (x *OutboxReleaseInput) GetRequestedAtUnix() int64 {
 	return 0
 }
 
+func (x *OutboxReleaseInput) GetDeadLetterOnMaxAttempts() bool {
+	if x != nil {
+		return x.DeadLetterOnMaxAttempts
+	}
+	return false
+}
+
 type OutboxReleaseOutput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvelopeRef   string                 `protobuf:"bytes,1,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
@@ -6744,7 +7280,7 @@ type OutboxReleaseOutput struct {
 
 func (x *OutboxReleaseOutput) Reset() {
 	*x = OutboxReleaseOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[82]
+	mi := &file_internal_contracts_signal_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6756,7 +7292,7 @@ func (x *OutboxReleaseOutput) String() string {
 func (*OutboxReleaseOutput) ProtoMessage() {}
 
 func (x *OutboxReleaseOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[82]
+	mi := &file_internal_contracts_signal_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6769,7 +7305,7 @@ func (x *OutboxReleaseOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxReleaseOutput.ProtoReflect.Descriptor instead.
 func (*OutboxReleaseOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{82}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *OutboxReleaseOutput) GetEnvelopeRef() string {
@@ -6793,6 +7329,194 @@ func (x *OutboxReleaseOutput) GetMetadata() *EnvelopeQueueMetadata {
 	return nil
 }
 
+type OutboxDeadLetterConfig struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StoreRef      string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OutboxDeadLetterConfig) Reset() {
+	*x = OutboxDeadLetterConfig{}
+	mi := &file_internal_contracts_signal_proto_msgTypes[87]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OutboxDeadLetterConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OutboxDeadLetterConfig) ProtoMessage() {}
+
+func (x *OutboxDeadLetterConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_contracts_signal_proto_msgTypes[87]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OutboxDeadLetterConfig.ProtoReflect.Descriptor instead.
+func (*OutboxDeadLetterConfig) Descriptor() ([]byte, []int) {
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{87}
+}
+
+func (x *OutboxDeadLetterConfig) GetStoreRef() string {
+	if x != nil {
+		return x.StoreRef
+	}
+	return ""
+}
+
+type OutboxDeadLetterInput struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	StoreRef          string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
+	EnvelopeRef       string                 `protobuf:"bytes,2,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
+	LeaseRef          string                 `protobuf:"bytes,3,opt,name=lease_ref,json=leaseRef,proto3" json:"lease_ref,omitempty"`
+	DeadLetteredByRef string                 `protobuf:"bytes,4,opt,name=dead_lettered_by_ref,json=deadLetteredByRef,proto3" json:"dead_lettered_by_ref,omitempty"`
+	ReasonRef         string                 `protobuf:"bytes,5,opt,name=reason_ref,json=reasonRef,proto3" json:"reason_ref,omitempty"`
+	RequestedAtUnix   int64                  `protobuf:"varint,6,opt,name=requested_at_unix,json=requestedAtUnix,proto3" json:"requested_at_unix,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *OutboxDeadLetterInput) Reset() {
+	*x = OutboxDeadLetterInput{}
+	mi := &file_internal_contracts_signal_proto_msgTypes[88]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OutboxDeadLetterInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OutboxDeadLetterInput) ProtoMessage() {}
+
+func (x *OutboxDeadLetterInput) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_contracts_signal_proto_msgTypes[88]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OutboxDeadLetterInput.ProtoReflect.Descriptor instead.
+func (*OutboxDeadLetterInput) Descriptor() ([]byte, []int) {
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{88}
+}
+
+func (x *OutboxDeadLetterInput) GetStoreRef() string {
+	if x != nil {
+		return x.StoreRef
+	}
+	return ""
+}
+
+func (x *OutboxDeadLetterInput) GetEnvelopeRef() string {
+	if x != nil {
+		return x.EnvelopeRef
+	}
+	return ""
+}
+
+func (x *OutboxDeadLetterInput) GetLeaseRef() string {
+	if x != nil {
+		return x.LeaseRef
+	}
+	return ""
+}
+
+func (x *OutboxDeadLetterInput) GetDeadLetteredByRef() string {
+	if x != nil {
+		return x.DeadLetteredByRef
+	}
+	return ""
+}
+
+func (x *OutboxDeadLetterInput) GetReasonRef() string {
+	if x != nil {
+		return x.ReasonRef
+	}
+	return ""
+}
+
+func (x *OutboxDeadLetterInput) GetRequestedAtUnix() int64 {
+	if x != nil {
+		return x.RequestedAtUnix
+	}
+	return 0
+}
+
+type OutboxDeadLetterOutput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EnvelopeRef   string                 `protobuf:"bytes,1,opt,name=envelope_ref,json=envelopeRef,proto3" json:"envelope_ref,omitempty"`
+	Status        string                 `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	Metadata      *EnvelopeQueueMetadata `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OutboxDeadLetterOutput) Reset() {
+	*x = OutboxDeadLetterOutput{}
+	mi := &file_internal_contracts_signal_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OutboxDeadLetterOutput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OutboxDeadLetterOutput) ProtoMessage() {}
+
+func (x *OutboxDeadLetterOutput) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_contracts_signal_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OutboxDeadLetterOutput.ProtoReflect.Descriptor instead.
+func (*OutboxDeadLetterOutput) Descriptor() ([]byte, []int) {
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *OutboxDeadLetterOutput) GetEnvelopeRef() string {
+	if x != nil {
+		return x.EnvelopeRef
+	}
+	return ""
+}
+
+func (x *OutboxDeadLetterOutput) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *OutboxDeadLetterOutput) GetMetadata() *EnvelopeQueueMetadata {
+	if x != nil {
+		return x.Metadata
+	}
+	return nil
+}
+
 type InboxReceiveConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	StoreRef      string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
@@ -6802,7 +7526,7 @@ type InboxReceiveConfig struct {
 
 func (x *InboxReceiveConfig) Reset() {
 	*x = InboxReceiveConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[83]
+	mi := &file_internal_contracts_signal_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6814,7 +7538,7 @@ func (x *InboxReceiveConfig) String() string {
 func (*InboxReceiveConfig) ProtoMessage() {}
 
 func (x *InboxReceiveConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[83]
+	mi := &file_internal_contracts_signal_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6827,7 +7551,7 @@ func (x *InboxReceiveConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxReceiveConfig.ProtoReflect.Descriptor instead.
 func (*InboxReceiveConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{83}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *InboxReceiveConfig) GetStoreRef() string {
@@ -6851,7 +7575,7 @@ type InboxReceiveInput struct {
 
 func (x *InboxReceiveInput) Reset() {
 	*x = InboxReceiveInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[84]
+	mi := &file_internal_contracts_signal_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6863,7 +7587,7 @@ func (x *InboxReceiveInput) String() string {
 func (*InboxReceiveInput) ProtoMessage() {}
 
 func (x *InboxReceiveInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[84]
+	mi := &file_internal_contracts_signal_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6876,7 +7600,7 @@ func (x *InboxReceiveInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxReceiveInput.ProtoReflect.Descriptor instead.
 func (*InboxReceiveInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{84}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *InboxReceiveInput) GetStoreRef() string {
@@ -6932,7 +7656,7 @@ type InboxReceiveOutput struct {
 
 func (x *InboxReceiveOutput) Reset() {
 	*x = InboxReceiveOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[85]
+	mi := &file_internal_contracts_signal_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6944,7 +7668,7 @@ func (x *InboxReceiveOutput) String() string {
 func (*InboxReceiveOutput) ProtoMessage() {}
 
 func (x *InboxReceiveOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[85]
+	mi := &file_internal_contracts_signal_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6957,7 +7681,7 @@ func (x *InboxReceiveOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxReceiveOutput.ProtoReflect.Descriptor instead.
 func (*InboxReceiveOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{85}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *InboxReceiveOutput) GetEnvelopeRef() string {
@@ -6992,7 +7716,7 @@ type InboxDecryptConfig struct {
 
 func (x *InboxDecryptConfig) Reset() {
 	*x = InboxDecryptConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[86]
+	mi := &file_internal_contracts_signal_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7004,7 +7728,7 @@ func (x *InboxDecryptConfig) String() string {
 func (*InboxDecryptConfig) ProtoMessage() {}
 
 func (x *InboxDecryptConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[86]
+	mi := &file_internal_contracts_signal_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7017,7 +7741,7 @@ func (x *InboxDecryptConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxDecryptConfig.ProtoReflect.Descriptor instead.
 func (*InboxDecryptConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{86}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *InboxDecryptConfig) GetStoreRef() string {
@@ -7055,7 +7779,7 @@ type InboxDecryptInput struct {
 
 func (x *InboxDecryptInput) Reset() {
 	*x = InboxDecryptInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[87]
+	mi := &file_internal_contracts_signal_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7067,7 +7791,7 @@ func (x *InboxDecryptInput) String() string {
 func (*InboxDecryptInput) ProtoMessage() {}
 
 func (x *InboxDecryptInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[87]
+	mi := &file_internal_contracts_signal_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7080,7 +7804,7 @@ func (x *InboxDecryptInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxDecryptInput.ProtoReflect.Descriptor instead.
 func (*InboxDecryptInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{87}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *InboxDecryptInput) GetStoreRef() string {
@@ -7137,7 +7861,7 @@ type InboxDecryptOutput struct {
 
 func (x *InboxDecryptOutput) Reset() {
 	*x = InboxDecryptOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[88]
+	mi := &file_internal_contracts_signal_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7149,7 +7873,7 @@ func (x *InboxDecryptOutput) String() string {
 func (*InboxDecryptOutput) ProtoMessage() {}
 
 func (x *InboxDecryptOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[88]
+	mi := &file_internal_contracts_signal_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7162,7 +7886,7 @@ func (x *InboxDecryptOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxDecryptOutput.ProtoReflect.Descriptor instead.
 func (*InboxDecryptOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{88}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *InboxDecryptOutput) GetDenied() bool {
@@ -7207,7 +7931,7 @@ type BlobCiphertext struct {
 
 func (x *BlobCiphertext) Reset() {
 	*x = BlobCiphertext{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[89]
+	mi := &file_internal_contracts_signal_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7219,7 +7943,7 @@ func (x *BlobCiphertext) String() string {
 func (*BlobCiphertext) ProtoMessage() {}
 
 func (x *BlobCiphertext) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[89]
+	mi := &file_internal_contracts_signal_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7232,7 +7956,7 @@ func (x *BlobCiphertext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlobCiphertext.ProtoReflect.Descriptor instead.
 func (*BlobCiphertext) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{89}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *BlobCiphertext) GetBlobRef() string {
@@ -7286,7 +8010,7 @@ type BlobEncryptConfig struct {
 
 func (x *BlobEncryptConfig) Reset() {
 	*x = BlobEncryptConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[90]
+	mi := &file_internal_contracts_signal_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7298,7 +8022,7 @@ func (x *BlobEncryptConfig) String() string {
 func (*BlobEncryptConfig) ProtoMessage() {}
 
 func (x *BlobEncryptConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[90]
+	mi := &file_internal_contracts_signal_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7311,7 +8035,7 @@ func (x *BlobEncryptConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlobEncryptConfig.ProtoReflect.Descriptor instead.
 func (*BlobEncryptConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{90}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *BlobEncryptConfig) GetIdentityRef() string {
@@ -7339,7 +8063,7 @@ type BlobEncryptInput struct {
 
 func (x *BlobEncryptInput) Reset() {
 	*x = BlobEncryptInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[91]
+	mi := &file_internal_contracts_signal_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7351,7 +8075,7 @@ func (x *BlobEncryptInput) String() string {
 func (*BlobEncryptInput) ProtoMessage() {}
 
 func (x *BlobEncryptInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[91]
+	mi := &file_internal_contracts_signal_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7364,7 +8088,7 @@ func (x *BlobEncryptInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlobEncryptInput.ProtoReflect.Descriptor instead.
 func (*BlobEncryptInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{91}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *BlobEncryptInput) GetIdentityRef() string {
@@ -7448,7 +8172,7 @@ type BlobEncryptOutput struct {
 
 func (x *BlobEncryptOutput) Reset() {
 	*x = BlobEncryptOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[92]
+	mi := &file_internal_contracts_signal_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7460,7 +8184,7 @@ func (x *BlobEncryptOutput) String() string {
 func (*BlobEncryptOutput) ProtoMessage() {}
 
 func (x *BlobEncryptOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[92]
+	mi := &file_internal_contracts_signal_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7473,7 +8197,7 @@ func (x *BlobEncryptOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlobEncryptOutput.ProtoReflect.Descriptor instead.
 func (*BlobEncryptOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{92}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *BlobEncryptOutput) GetBlob() *BlobCiphertext {
@@ -7507,7 +8231,7 @@ type BlobDecryptConfig struct {
 
 func (x *BlobDecryptConfig) Reset() {
 	*x = BlobDecryptConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[93]
+	mi := &file_internal_contracts_signal_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7519,7 +8243,7 @@ func (x *BlobDecryptConfig) String() string {
 func (*BlobDecryptConfig) ProtoMessage() {}
 
 func (x *BlobDecryptConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[93]
+	mi := &file_internal_contracts_signal_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7532,7 +8256,7 @@ func (x *BlobDecryptConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlobDecryptConfig.ProtoReflect.Descriptor instead.
 func (*BlobDecryptConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{93}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *BlobDecryptConfig) GetIdentityRef() string {
@@ -7563,7 +8287,7 @@ type BlobDecryptInput struct {
 
 func (x *BlobDecryptInput) Reset() {
 	*x = BlobDecryptInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[94]
+	mi := &file_internal_contracts_signal_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7575,7 +8299,7 @@ func (x *BlobDecryptInput) String() string {
 func (*BlobDecryptInput) ProtoMessage() {}
 
 func (x *BlobDecryptInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[94]
+	mi := &file_internal_contracts_signal_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7588,7 +8312,7 @@ func (x *BlobDecryptInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlobDecryptInput.ProtoReflect.Descriptor instead.
 func (*BlobDecryptInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{94}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *BlobDecryptInput) GetIdentityRef() string {
@@ -7650,7 +8374,7 @@ type BlobDecryptOutput struct {
 
 func (x *BlobDecryptOutput) Reset() {
 	*x = BlobDecryptOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[95]
+	mi := &file_internal_contracts_signal_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7662,7 +8386,7 @@ func (x *BlobDecryptOutput) String() string {
 func (*BlobDecryptOutput) ProtoMessage() {}
 
 func (x *BlobDecryptOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[95]
+	mi := &file_internal_contracts_signal_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7675,7 +8399,7 @@ func (x *BlobDecryptOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlobDecryptOutput.ProtoReflect.Descriptor instead.
 func (*BlobDecryptOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{95}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *BlobDecryptOutput) GetDenied() bool {
@@ -7755,7 +8479,7 @@ type AccountKeysConfig struct {
 
 func (x *AccountKeysConfig) Reset() {
 	*x = AccountKeysConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[96]
+	mi := &file_internal_contracts_signal_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7767,7 +8491,7 @@ func (x *AccountKeysConfig) String() string {
 func (*AccountKeysConfig) ProtoMessage() {}
 
 func (x *AccountKeysConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[96]
+	mi := &file_internal_contracts_signal_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7780,7 +8504,7 @@ func (x *AccountKeysConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountKeysConfig.ProtoReflect.Descriptor instead.
 func (*AccountKeysConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{96}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *AccountKeysConfig) GetEntropyPool() string {
@@ -7839,7 +8563,7 @@ type AccountKeysInput struct {
 
 func (x *AccountKeysInput) Reset() {
 	*x = AccountKeysInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[97]
+	mi := &file_internal_contracts_signal_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7851,7 +8575,7 @@ func (x *AccountKeysInput) String() string {
 func (*AccountKeysInput) ProtoMessage() {}
 
 func (x *AccountKeysInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[97]
+	mi := &file_internal_contracts_signal_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7864,7 +8588,7 @@ func (x *AccountKeysInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountKeysInput.ProtoReflect.Descriptor instead.
 func (*AccountKeysInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{97}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *AccountKeysInput) GetEntropyPool() string {
@@ -7924,7 +8648,7 @@ type AccountKeysOutput struct {
 
 func (x *AccountKeysOutput) Reset() {
 	*x = AccountKeysOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[98]
+	mi := &file_internal_contracts_signal_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7936,7 +8660,7 @@ func (x *AccountKeysOutput) String() string {
 func (*AccountKeysOutput) ProtoMessage() {}
 
 func (x *AccountKeysOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[98]
+	mi := &file_internal_contracts_signal_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7949,7 +8673,7 @@ func (x *AccountKeysOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountKeysOutput.ProtoReflect.Descriptor instead.
 func (*AccountKeysOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{98}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *AccountKeysOutput) GetEntropyPool() string {
@@ -8011,7 +8735,7 @@ type UsernameLinkCreateConfig struct {
 
 func (x *UsernameLinkCreateConfig) Reset() {
 	*x = UsernameLinkCreateConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[99]
+	mi := &file_internal_contracts_signal_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8023,7 +8747,7 @@ func (x *UsernameLinkCreateConfig) String() string {
 func (*UsernameLinkCreateConfig) ProtoMessage() {}
 
 func (x *UsernameLinkCreateConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[99]
+	mi := &file_internal_contracts_signal_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8036,7 +8760,7 @@ func (x *UsernameLinkCreateConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameLinkCreateConfig.ProtoReflect.Descriptor instead.
 func (*UsernameLinkCreateConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{99}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *UsernameLinkCreateConfig) GetUsername() string {
@@ -8063,7 +8787,7 @@ type UsernameLinkCreateInput struct {
 
 func (x *UsernameLinkCreateInput) Reset() {
 	*x = UsernameLinkCreateInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[100]
+	mi := &file_internal_contracts_signal_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8075,7 +8799,7 @@ func (x *UsernameLinkCreateInput) String() string {
 func (*UsernameLinkCreateInput) ProtoMessage() {}
 
 func (x *UsernameLinkCreateInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[100]
+	mi := &file_internal_contracts_signal_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8088,7 +8812,7 @@ func (x *UsernameLinkCreateInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameLinkCreateInput.ProtoReflect.Descriptor instead.
 func (*UsernameLinkCreateInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{100}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *UsernameLinkCreateInput) GetUsername() string {
@@ -8116,7 +8840,7 @@ type UsernameLinkCreateOutput struct {
 
 func (x *UsernameLinkCreateOutput) Reset() {
 	*x = UsernameLinkCreateOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[101]
+	mi := &file_internal_contracts_signal_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8128,7 +8852,7 @@ func (x *UsernameLinkCreateOutput) String() string {
 func (*UsernameLinkCreateOutput) ProtoMessage() {}
 
 func (x *UsernameLinkCreateOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[101]
+	mi := &file_internal_contracts_signal_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8141,7 +8865,7 @@ func (x *UsernameLinkCreateOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameLinkCreateOutput.ProtoReflect.Descriptor instead.
 func (*UsernameLinkCreateOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{101}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *UsernameLinkCreateOutput) GetEntropy() []byte {
@@ -8174,7 +8898,7 @@ type UsernameLinkDecryptConfig struct {
 
 func (x *UsernameLinkDecryptConfig) Reset() {
 	*x = UsernameLinkDecryptConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[102]
+	mi := &file_internal_contracts_signal_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8186,7 +8910,7 @@ func (x *UsernameLinkDecryptConfig) String() string {
 func (*UsernameLinkDecryptConfig) ProtoMessage() {}
 
 func (x *UsernameLinkDecryptConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[102]
+	mi := &file_internal_contracts_signal_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8199,7 +8923,7 @@ func (x *UsernameLinkDecryptConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameLinkDecryptConfig.ProtoReflect.Descriptor instead.
 func (*UsernameLinkDecryptConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{102}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *UsernameLinkDecryptConfig) GetEntropy() []byte {
@@ -8220,7 +8944,7 @@ type UsernameLinkDecryptInput struct {
 
 func (x *UsernameLinkDecryptInput) Reset() {
 	*x = UsernameLinkDecryptInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[103]
+	mi := &file_internal_contracts_signal_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8232,7 +8956,7 @@ func (x *UsernameLinkDecryptInput) String() string {
 func (*UsernameLinkDecryptInput) ProtoMessage() {}
 
 func (x *UsernameLinkDecryptInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[103]
+	mi := &file_internal_contracts_signal_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8245,7 +8969,7 @@ func (x *UsernameLinkDecryptInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameLinkDecryptInput.ProtoReflect.Descriptor instead.
 func (*UsernameLinkDecryptInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{103}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *UsernameLinkDecryptInput) GetEntropy() []byte {
@@ -8278,7 +9002,7 @@ type UsernameLinkDecryptOutput struct {
 
 func (x *UsernameLinkDecryptOutput) Reset() {
 	*x = UsernameLinkDecryptOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[104]
+	mi := &file_internal_contracts_signal_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8290,7 +9014,7 @@ func (x *UsernameLinkDecryptOutput) String() string {
 func (*UsernameLinkDecryptOutput) ProtoMessage() {}
 
 func (x *UsernameLinkDecryptOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[104]
+	mi := &file_internal_contracts_signal_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8303,7 +9027,7 @@ func (x *UsernameLinkDecryptOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameLinkDecryptOutput.ProtoReflect.Descriptor instead.
 func (*UsernameLinkDecryptOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{104}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *UsernameLinkDecryptOutput) GetUsername() string {
@@ -8324,7 +9048,7 @@ type UsernameCandidateArtifact struct {
 
 func (x *UsernameCandidateArtifact) Reset() {
 	*x = UsernameCandidateArtifact{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[105]
+	mi := &file_internal_contracts_signal_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8336,7 +9060,7 @@ func (x *UsernameCandidateArtifact) String() string {
 func (*UsernameCandidateArtifact) ProtoMessage() {}
 
 func (x *UsernameCandidateArtifact) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[105]
+	mi := &file_internal_contracts_signal_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8349,7 +9073,7 @@ func (x *UsernameCandidateArtifact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameCandidateArtifact.ProtoReflect.Descriptor instead.
 func (*UsernameCandidateArtifact) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{105}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *UsernameCandidateArtifact) GetUsername() string {
@@ -8386,7 +9110,7 @@ type UsernameArtifactPrepareConfig struct {
 
 func (x *UsernameArtifactPrepareConfig) Reset() {
 	*x = UsernameArtifactPrepareConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[106]
+	mi := &file_internal_contracts_signal_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8398,7 +9122,7 @@ func (x *UsernameArtifactPrepareConfig) String() string {
 func (*UsernameArtifactPrepareConfig) ProtoMessage() {}
 
 func (x *UsernameArtifactPrepareConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[106]
+	mi := &file_internal_contracts_signal_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8411,7 +9135,7 @@ func (x *UsernameArtifactPrepareConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameArtifactPrepareConfig.ProtoReflect.Descriptor instead.
 func (*UsernameArtifactPrepareConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{106}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *UsernameArtifactPrepareConfig) GetUsername() string {
@@ -8462,7 +9186,7 @@ type UsernameArtifactPrepareInput struct {
 
 func (x *UsernameArtifactPrepareInput) Reset() {
 	*x = UsernameArtifactPrepareInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[107]
+	mi := &file_internal_contracts_signal_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8474,7 +9198,7 @@ func (x *UsernameArtifactPrepareInput) String() string {
 func (*UsernameArtifactPrepareInput) ProtoMessage() {}
 
 func (x *UsernameArtifactPrepareInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[107]
+	mi := &file_internal_contracts_signal_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8487,7 +9211,7 @@ func (x *UsernameArtifactPrepareInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameArtifactPrepareInput.ProtoReflect.Descriptor instead.
 func (*UsernameArtifactPrepareInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{107}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *UsernameArtifactPrepareInput) GetUsername() string {
@@ -8544,7 +9268,7 @@ type UsernameArtifactPrepareOutput struct {
 
 func (x *UsernameArtifactPrepareOutput) Reset() {
 	*x = UsernameArtifactPrepareOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[108]
+	mi := &file_internal_contracts_signal_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8556,7 +9280,7 @@ func (x *UsernameArtifactPrepareOutput) String() string {
 func (*UsernameArtifactPrepareOutput) ProtoMessage() {}
 
 func (x *UsernameArtifactPrepareOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[108]
+	mi := &file_internal_contracts_signal_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8569,7 +9293,7 @@ func (x *UsernameArtifactPrepareOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameArtifactPrepareOutput.ProtoReflect.Descriptor instead.
 func (*UsernameArtifactPrepareOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{108}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *UsernameArtifactPrepareOutput) GetUsername() string {
@@ -8662,7 +9386,7 @@ type OfficialServiceBoundaryConfig struct {
 
 func (x *OfficialServiceBoundaryConfig) Reset() {
 	*x = OfficialServiceBoundaryConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[109]
+	mi := &file_internal_contracts_signal_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8674,7 +9398,7 @@ func (x *OfficialServiceBoundaryConfig) String() string {
 func (*OfficialServiceBoundaryConfig) ProtoMessage() {}
 
 func (x *OfficialServiceBoundaryConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[109]
+	mi := &file_internal_contracts_signal_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8687,7 +9411,7 @@ func (x *OfficialServiceBoundaryConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OfficialServiceBoundaryConfig.ProtoReflect.Descriptor instead.
 func (*OfficialServiceBoundaryConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{109}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *OfficialServiceBoundaryConfig) GetMode() string {
@@ -8738,7 +9462,7 @@ type ServiceTransportConfig struct {
 
 func (x *ServiceTransportConfig) Reset() {
 	*x = ServiceTransportConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[110]
+	mi := &file_internal_contracts_signal_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8750,7 +9474,7 @@ func (x *ServiceTransportConfig) String() string {
 func (*ServiceTransportConfig) ProtoMessage() {}
 
 func (x *ServiceTransportConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[110]
+	mi := &file_internal_contracts_signal_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8763,7 +9487,7 @@ func (x *ServiceTransportConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTransportConfig.ProtoReflect.Descriptor instead.
 func (*ServiceTransportConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{110}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *ServiceTransportConfig) GetTransportRef() string {
@@ -8817,7 +9541,7 @@ type LivePolicyConfig struct {
 
 func (x *LivePolicyConfig) Reset() {
 	*x = LivePolicyConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[111]
+	mi := &file_internal_contracts_signal_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8829,7 +9553,7 @@ func (x *LivePolicyConfig) String() string {
 func (*LivePolicyConfig) ProtoMessage() {}
 
 func (x *LivePolicyConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[111]
+	mi := &file_internal_contracts_signal_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8842,7 +9566,7 @@ func (x *LivePolicyConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LivePolicyConfig.ProtoReflect.Descriptor instead.
 func (*LivePolicyConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{111}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *LivePolicyConfig) GetPolicyRef() string {
@@ -8934,7 +9658,7 @@ type ApprovalPackage struct {
 
 func (x *ApprovalPackage) Reset() {
 	*x = ApprovalPackage{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[112]
+	mi := &file_internal_contracts_signal_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8946,7 +9670,7 @@ func (x *ApprovalPackage) String() string {
 func (*ApprovalPackage) ProtoMessage() {}
 
 func (x *ApprovalPackage) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[112]
+	mi := &file_internal_contracts_signal_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8959,7 +9683,7 @@ func (x *ApprovalPackage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalPackage.ProtoReflect.Descriptor instead.
 func (*ApprovalPackage) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{112}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *ApprovalPackage) GetOperatorApprovalId() string {
@@ -9150,7 +9874,7 @@ type KeyCustodyConfig struct {
 
 func (x *KeyCustodyConfig) Reset() {
 	*x = KeyCustodyConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[113]
+	mi := &file_internal_contracts_signal_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9162,7 +9886,7 @@ func (x *KeyCustodyConfig) String() string {
 func (*KeyCustodyConfig) ProtoMessage() {}
 
 func (x *KeyCustodyConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[113]
+	mi := &file_internal_contracts_signal_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9175,7 +9899,7 @@ func (x *KeyCustodyConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyCustodyConfig.ProtoReflect.Descriptor instead.
 func (*KeyCustodyConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{113}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *KeyCustodyConfig) GetCustodyRef() string {
@@ -9230,7 +9954,7 @@ type PersistentCustodyConfig struct {
 
 func (x *PersistentCustodyConfig) Reset() {
 	*x = PersistentCustodyConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[114]
+	mi := &file_internal_contracts_signal_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9242,7 +9966,7 @@ func (x *PersistentCustodyConfig) String() string {
 func (*PersistentCustodyConfig) ProtoMessage() {}
 
 func (x *PersistentCustodyConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[114]
+	mi := &file_internal_contracts_signal_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9255,7 +9979,7 @@ func (x *PersistentCustodyConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersistentCustodyConfig.ProtoReflect.Descriptor instead.
 func (*PersistentCustodyConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{114}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *PersistentCustodyConfig) GetCustodyRef() string {
@@ -9338,7 +10062,7 @@ type CustodyStoreConfig struct {
 
 func (x *CustodyStoreConfig) Reset() {
 	*x = CustodyStoreConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[115]
+	mi := &file_internal_contracts_signal_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9350,7 +10074,7 @@ func (x *CustodyStoreConfig) String() string {
 func (*CustodyStoreConfig) ProtoMessage() {}
 
 func (x *CustodyStoreConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[115]
+	mi := &file_internal_contracts_signal_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9363,7 +10087,7 @@ func (x *CustodyStoreConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyStoreConfig.ProtoReflect.Descriptor instead.
 func (*CustodyStoreConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{115}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *CustodyStoreConfig) GetBackendId() string {
@@ -9448,7 +10172,7 @@ type CustodyMetadata struct {
 
 func (x *CustodyMetadata) Reset() {
 	*x = CustodyMetadata{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[116]
+	mi := &file_internal_contracts_signal_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9460,7 +10184,7 @@ func (x *CustodyMetadata) String() string {
 func (*CustodyMetadata) ProtoMessage() {}
 
 func (x *CustodyMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[116]
+	mi := &file_internal_contracts_signal_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9473,7 +10197,7 @@ func (x *CustodyMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyMetadata.ProtoReflect.Descriptor instead.
 func (*CustodyMetadata) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{116}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *CustodyMetadata) GetBackendId() string {
@@ -9563,7 +10287,7 @@ type CustodyCreateConfig struct {
 
 func (x *CustodyCreateConfig) Reset() {
 	*x = CustodyCreateConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[117]
+	mi := &file_internal_contracts_signal_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9575,7 +10299,7 @@ func (x *CustodyCreateConfig) String() string {
 func (*CustodyCreateConfig) ProtoMessage() {}
 
 func (x *CustodyCreateConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[117]
+	mi := &file_internal_contracts_signal_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9588,7 +10312,7 @@ func (x *CustodyCreateConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyCreateConfig.ProtoReflect.Descriptor instead.
 func (*CustodyCreateConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{117}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *CustodyCreateConfig) GetStoreRef() string {
@@ -9619,7 +10343,7 @@ type CustodyCreateInput struct {
 
 func (x *CustodyCreateInput) Reset() {
 	*x = CustodyCreateInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[118]
+	mi := &file_internal_contracts_signal_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9631,7 +10355,7 @@ func (x *CustodyCreateInput) String() string {
 func (*CustodyCreateInput) ProtoMessage() {}
 
 func (x *CustodyCreateInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[118]
+	mi := &file_internal_contracts_signal_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9644,7 +10368,7 @@ func (x *CustodyCreateInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyCreateInput.ProtoReflect.Descriptor instead.
 func (*CustodyCreateInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{118}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *CustodyCreateInput) GetStoreRef() string {
@@ -9700,7 +10424,7 @@ type CustodyCreateOutput struct {
 
 func (x *CustodyCreateOutput) Reset() {
 	*x = CustodyCreateOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[119]
+	mi := &file_internal_contracts_signal_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9712,7 +10436,7 @@ func (x *CustodyCreateOutput) String() string {
 func (*CustodyCreateOutput) ProtoMessage() {}
 
 func (x *CustodyCreateOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[119]
+	mi := &file_internal_contracts_signal_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9725,7 +10449,7 @@ func (x *CustodyCreateOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyCreateOutput.ProtoReflect.Descriptor instead.
 func (*CustodyCreateOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{119}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *CustodyCreateOutput) GetCustodyRef() string {
@@ -9758,7 +10482,7 @@ type CustodyRotateConfig struct {
 
 func (x *CustodyRotateConfig) Reset() {
 	*x = CustodyRotateConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[120]
+	mi := &file_internal_contracts_signal_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9770,7 +10494,7 @@ func (x *CustodyRotateConfig) String() string {
 func (*CustodyRotateConfig) ProtoMessage() {}
 
 func (x *CustodyRotateConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[120]
+	mi := &file_internal_contracts_signal_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9783,7 +10507,7 @@ func (x *CustodyRotateConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyRotateConfig.ProtoReflect.Descriptor instead.
 func (*CustodyRotateConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{120}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *CustodyRotateConfig) GetStoreRef() string {
@@ -9805,7 +10529,7 @@ type CustodyRotateInput struct {
 
 func (x *CustodyRotateInput) Reset() {
 	*x = CustodyRotateInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[121]
+	mi := &file_internal_contracts_signal_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9817,7 +10541,7 @@ func (x *CustodyRotateInput) String() string {
 func (*CustodyRotateInput) ProtoMessage() {}
 
 func (x *CustodyRotateInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[121]
+	mi := &file_internal_contracts_signal_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9830,7 +10554,7 @@ func (x *CustodyRotateInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyRotateInput.ProtoReflect.Descriptor instead.
 func (*CustodyRotateInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{121}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *CustodyRotateInput) GetCustodyRef() string {
@@ -9873,7 +10597,7 @@ type CustodyRotateOutput struct {
 
 func (x *CustodyRotateOutput) Reset() {
 	*x = CustodyRotateOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[122]
+	mi := &file_internal_contracts_signal_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9885,7 +10609,7 @@ func (x *CustodyRotateOutput) String() string {
 func (*CustodyRotateOutput) ProtoMessage() {}
 
 func (x *CustodyRotateOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[122]
+	mi := &file_internal_contracts_signal_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9898,7 +10622,7 @@ func (x *CustodyRotateOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyRotateOutput.ProtoReflect.Descriptor instead.
 func (*CustodyRotateOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{122}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *CustodyRotateOutput) GetCustodyRef() string {
@@ -9938,7 +10662,7 @@ type CustodyRestoreConfig struct {
 
 func (x *CustodyRestoreConfig) Reset() {
 	*x = CustodyRestoreConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[123]
+	mi := &file_internal_contracts_signal_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9950,7 +10674,7 @@ func (x *CustodyRestoreConfig) String() string {
 func (*CustodyRestoreConfig) ProtoMessage() {}
 
 func (x *CustodyRestoreConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[123]
+	mi := &file_internal_contracts_signal_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9963,7 +10687,7 @@ func (x *CustodyRestoreConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyRestoreConfig.ProtoReflect.Descriptor instead.
 func (*CustodyRestoreConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{123}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *CustodyRestoreConfig) GetStoreRef() string {
@@ -9985,7 +10709,7 @@ type CustodyRestoreInput struct {
 
 func (x *CustodyRestoreInput) Reset() {
 	*x = CustodyRestoreInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[124]
+	mi := &file_internal_contracts_signal_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9997,7 +10721,7 @@ func (x *CustodyRestoreInput) String() string {
 func (*CustodyRestoreInput) ProtoMessage() {}
 
 func (x *CustodyRestoreInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[124]
+	mi := &file_internal_contracts_signal_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10010,7 +10734,7 @@ func (x *CustodyRestoreInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyRestoreInput.ProtoReflect.Descriptor instead.
 func (*CustodyRestoreInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{124}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *CustodyRestoreInput) GetCustodyRef() string {
@@ -10052,7 +10776,7 @@ type CustodyRestoreOutput struct {
 
 func (x *CustodyRestoreOutput) Reset() {
 	*x = CustodyRestoreOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[125]
+	mi := &file_internal_contracts_signal_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10064,7 +10788,7 @@ func (x *CustodyRestoreOutput) String() string {
 func (*CustodyRestoreOutput) ProtoMessage() {}
 
 func (x *CustodyRestoreOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[125]
+	mi := &file_internal_contracts_signal_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10077,7 +10801,7 @@ func (x *CustodyRestoreOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyRestoreOutput.ProtoReflect.Descriptor instead.
 func (*CustodyRestoreOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{125}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *CustodyRestoreOutput) GetCustodyRef() string {
@@ -10110,7 +10834,7 @@ type CustodyRevokeConfig struct {
 
 func (x *CustodyRevokeConfig) Reset() {
 	*x = CustodyRevokeConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[126]
+	mi := &file_internal_contracts_signal_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10122,7 +10846,7 @@ func (x *CustodyRevokeConfig) String() string {
 func (*CustodyRevokeConfig) ProtoMessage() {}
 
 func (x *CustodyRevokeConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[126]
+	mi := &file_internal_contracts_signal_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10135,7 +10859,7 @@ func (x *CustodyRevokeConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyRevokeConfig.ProtoReflect.Descriptor instead.
 func (*CustodyRevokeConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{126}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *CustodyRevokeConfig) GetStoreRef() string {
@@ -10155,7 +10879,7 @@ type CustodyRevokeInput struct {
 
 func (x *CustodyRevokeInput) Reset() {
 	*x = CustodyRevokeInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[127]
+	mi := &file_internal_contracts_signal_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10167,7 +10891,7 @@ func (x *CustodyRevokeInput) String() string {
 func (*CustodyRevokeInput) ProtoMessage() {}
 
 func (x *CustodyRevokeInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[127]
+	mi := &file_internal_contracts_signal_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10180,7 +10904,7 @@ func (x *CustodyRevokeInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyRevokeInput.ProtoReflect.Descriptor instead.
 func (*CustodyRevokeInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{127}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *CustodyRevokeInput) GetCustodyRef() string {
@@ -10208,7 +10932,7 @@ type CustodyRevokeOutput struct {
 
 func (x *CustodyRevokeOutput) Reset() {
 	*x = CustodyRevokeOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[128]
+	mi := &file_internal_contracts_signal_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10220,7 +10944,7 @@ func (x *CustodyRevokeOutput) String() string {
 func (*CustodyRevokeOutput) ProtoMessage() {}
 
 func (x *CustodyRevokeOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[128]
+	mi := &file_internal_contracts_signal_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10233,7 +10957,7 @@ func (x *CustodyRevokeOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyRevokeOutput.ProtoReflect.Descriptor instead.
 func (*CustodyRevokeOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{128}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *CustodyRevokeOutput) GetCustodyRef() string {
@@ -10266,7 +10990,7 @@ type CustodyInspectConfig struct {
 
 func (x *CustodyInspectConfig) Reset() {
 	*x = CustodyInspectConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[129]
+	mi := &file_internal_contracts_signal_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10278,7 +11002,7 @@ func (x *CustodyInspectConfig) String() string {
 func (*CustodyInspectConfig) ProtoMessage() {}
 
 func (x *CustodyInspectConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[129]
+	mi := &file_internal_contracts_signal_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10291,7 +11015,7 @@ func (x *CustodyInspectConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyInspectConfig.ProtoReflect.Descriptor instead.
 func (*CustodyInspectConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{129}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *CustodyInspectConfig) GetStoreRef() string {
@@ -10310,7 +11034,7 @@ type CustodyInspectInput struct {
 
 func (x *CustodyInspectInput) Reset() {
 	*x = CustodyInspectInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[130]
+	mi := &file_internal_contracts_signal_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10322,7 +11046,7 @@ func (x *CustodyInspectInput) String() string {
 func (*CustodyInspectInput) ProtoMessage() {}
 
 func (x *CustodyInspectInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[130]
+	mi := &file_internal_contracts_signal_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10335,7 +11059,7 @@ func (x *CustodyInspectInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyInspectInput.ProtoReflect.Descriptor instead.
 func (*CustodyInspectInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{130}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *CustodyInspectInput) GetCustodyRef() string {
@@ -10355,7 +11079,7 @@ type CustodyInspectOutput struct {
 
 func (x *CustodyInspectOutput) Reset() {
 	*x = CustodyInspectOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[131]
+	mi := &file_internal_contracts_signal_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10367,7 +11091,7 @@ func (x *CustodyInspectOutput) String() string {
 func (*CustodyInspectOutput) ProtoMessage() {}
 
 func (x *CustodyInspectOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[131]
+	mi := &file_internal_contracts_signal_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10380,7 +11104,7 @@ func (x *CustodyInspectOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyInspectOutput.ProtoReflect.Descriptor instead.
 func (*CustodyInspectOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{131}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *CustodyInspectOutput) GetCustodyRef() string {
@@ -10406,7 +11130,7 @@ type CustodyAttestConfig struct {
 
 func (x *CustodyAttestConfig) Reset() {
 	*x = CustodyAttestConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[132]
+	mi := &file_internal_contracts_signal_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10418,7 +11142,7 @@ func (x *CustodyAttestConfig) String() string {
 func (*CustodyAttestConfig) ProtoMessage() {}
 
 func (x *CustodyAttestConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[132]
+	mi := &file_internal_contracts_signal_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10431,7 +11155,7 @@ func (x *CustodyAttestConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyAttestConfig.ProtoReflect.Descriptor instead.
 func (*CustodyAttestConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{132}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *CustodyAttestConfig) GetStoreRef() string {
@@ -10452,7 +11176,7 @@ type CustodyAttestInput struct {
 
 func (x *CustodyAttestInput) Reset() {
 	*x = CustodyAttestInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[133]
+	mi := &file_internal_contracts_signal_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10464,7 +11188,7 @@ func (x *CustodyAttestInput) String() string {
 func (*CustodyAttestInput) ProtoMessage() {}
 
 func (x *CustodyAttestInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[133]
+	mi := &file_internal_contracts_signal_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10477,7 +11201,7 @@ func (x *CustodyAttestInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyAttestInput.ProtoReflect.Descriptor instead.
 func (*CustodyAttestInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{133}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *CustodyAttestInput) GetCustodyRef() string {
@@ -10513,7 +11237,7 @@ type CustodyAttestOutput struct {
 
 func (x *CustodyAttestOutput) Reset() {
 	*x = CustodyAttestOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[134]
+	mi := &file_internal_contracts_signal_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10525,7 +11249,7 @@ func (x *CustodyAttestOutput) String() string {
 func (*CustodyAttestOutput) ProtoMessage() {}
 
 func (x *CustodyAttestOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[134]
+	mi := &file_internal_contracts_signal_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10538,7 +11262,7 @@ func (x *CustodyAttestOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyAttestOutput.ProtoReflect.Descriptor instead.
 func (*CustodyAttestOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{134}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *CustodyAttestOutput) GetCustodyRef() string {
@@ -10578,7 +11302,7 @@ type CustodyExportRequestConfig struct {
 
 func (x *CustodyExportRequestConfig) Reset() {
 	*x = CustodyExportRequestConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[135]
+	mi := &file_internal_contracts_signal_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10590,7 +11314,7 @@ func (x *CustodyExportRequestConfig) String() string {
 func (*CustodyExportRequestConfig) ProtoMessage() {}
 
 func (x *CustodyExportRequestConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[135]
+	mi := &file_internal_contracts_signal_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10603,7 +11327,7 @@ func (x *CustodyExportRequestConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyExportRequestConfig.ProtoReflect.Descriptor instead.
 func (*CustodyExportRequestConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{135}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *CustodyExportRequestConfig) GetStoreRef() string {
@@ -10625,7 +11349,7 @@ type CustodyExportRequestInput struct {
 
 func (x *CustodyExportRequestInput) Reset() {
 	*x = CustodyExportRequestInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[136]
+	mi := &file_internal_contracts_signal_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10637,7 +11361,7 @@ func (x *CustodyExportRequestInput) String() string {
 func (*CustodyExportRequestInput) ProtoMessage() {}
 
 func (x *CustodyExportRequestInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[136]
+	mi := &file_internal_contracts_signal_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10650,7 +11374,7 @@ func (x *CustodyExportRequestInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyExportRequestInput.ProtoReflect.Descriptor instead.
 func (*CustodyExportRequestInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{136}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *CustodyExportRequestInput) GetCustodyRef() string {
@@ -10694,7 +11418,7 @@ type CustodyExportRequestOutput struct {
 
 func (x *CustodyExportRequestOutput) Reset() {
 	*x = CustodyExportRequestOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[137]
+	mi := &file_internal_contracts_signal_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10706,7 +11430,7 @@ func (x *CustodyExportRequestOutput) String() string {
 func (*CustodyExportRequestOutput) ProtoMessage() {}
 
 func (x *CustodyExportRequestOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[137]
+	mi := &file_internal_contracts_signal_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10719,7 +11443,7 @@ func (x *CustodyExportRequestOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyExportRequestOutput.ProtoReflect.Descriptor instead.
 func (*CustodyExportRequestOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{137}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *CustodyExportRequestOutput) GetCustodyRef() string {
@@ -10771,7 +11495,7 @@ type AccountRefConfig struct {
 
 func (x *AccountRefConfig) Reset() {
 	*x = AccountRefConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[138]
+	mi := &file_internal_contracts_signal_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10783,7 +11507,7 @@ func (x *AccountRefConfig) String() string {
 func (*AccountRefConfig) ProtoMessage() {}
 
 func (x *AccountRefConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[138]
+	mi := &file_internal_contracts_signal_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10796,7 +11520,7 @@ func (x *AccountRefConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountRefConfig.ProtoReflect.Descriptor instead.
 func (*AccountRefConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{138}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *AccountRefConfig) GetAccountRef() string {
@@ -10850,7 +11574,7 @@ type ServiceContractCheckConfig struct {
 
 func (x *ServiceContractCheckConfig) Reset() {
 	*x = ServiceContractCheckConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[139]
+	mi := &file_internal_contracts_signal_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10862,7 +11586,7 @@ func (x *ServiceContractCheckConfig) String() string {
 func (*ServiceContractCheckConfig) ProtoMessage() {}
 
 func (x *ServiceContractCheckConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[139]
+	mi := &file_internal_contracts_signal_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10875,7 +11599,7 @@ func (x *ServiceContractCheckConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceContractCheckConfig.ProtoReflect.Descriptor instead.
 func (*ServiceContractCheckConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{139}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *ServiceContractCheckConfig) GetMode() string {
@@ -10894,7 +11618,7 @@ type ServiceContractCheckInput struct {
 
 func (x *ServiceContractCheckInput) Reset() {
 	*x = ServiceContractCheckInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[140]
+	mi := &file_internal_contracts_signal_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10906,7 +11630,7 @@ func (x *ServiceContractCheckInput) String() string {
 func (*ServiceContractCheckInput) ProtoMessage() {}
 
 func (x *ServiceContractCheckInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[140]
+	mi := &file_internal_contracts_signal_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10919,7 +11643,7 @@ func (x *ServiceContractCheckInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceContractCheckInput.ProtoReflect.Descriptor instead.
 func (*ServiceContractCheckInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{140}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *ServiceContractCheckInput) GetMode() string {
@@ -10942,7 +11666,7 @@ type ServiceContractCheckOutput struct {
 
 func (x *ServiceContractCheckOutput) Reset() {
 	*x = ServiceContractCheckOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[141]
+	mi := &file_internal_contracts_signal_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10954,7 +11678,7 @@ func (x *ServiceContractCheckOutput) String() string {
 func (*ServiceContractCheckOutput) ProtoMessage() {}
 
 func (x *ServiceContractCheckOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[141]
+	mi := &file_internal_contracts_signal_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10967,7 +11691,7 @@ func (x *ServiceContractCheckOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceContractCheckOutput.ProtoReflect.Descriptor instead.
 func (*ServiceContractCheckOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{141}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *ServiceContractCheckOutput) GetMode() string {
@@ -11015,7 +11739,7 @@ type ServiceComplianceCheckConfig struct {
 
 func (x *ServiceComplianceCheckConfig) Reset() {
 	*x = ServiceComplianceCheckConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[142]
+	mi := &file_internal_contracts_signal_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11027,7 +11751,7 @@ func (x *ServiceComplianceCheckConfig) String() string {
 func (*ServiceComplianceCheckConfig) ProtoMessage() {}
 
 func (x *ServiceComplianceCheckConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[142]
+	mi := &file_internal_contracts_signal_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11040,7 +11764,7 @@ func (x *ServiceComplianceCheckConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceComplianceCheckConfig.ProtoReflect.Descriptor instead.
 func (*ServiceComplianceCheckConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{142}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *ServiceComplianceCheckConfig) GetMode() string {
@@ -11067,7 +11791,7 @@ type ServiceComplianceCheckInput struct {
 
 func (x *ServiceComplianceCheckInput) Reset() {
 	*x = ServiceComplianceCheckInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[143]
+	mi := &file_internal_contracts_signal_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11079,7 +11803,7 @@ func (x *ServiceComplianceCheckInput) String() string {
 func (*ServiceComplianceCheckInput) ProtoMessage() {}
 
 func (x *ServiceComplianceCheckInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[143]
+	mi := &file_internal_contracts_signal_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11092,7 +11816,7 @@ func (x *ServiceComplianceCheckInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceComplianceCheckInput.ProtoReflect.Descriptor instead.
 func (*ServiceComplianceCheckInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{143}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *ServiceComplianceCheckInput) GetMode() string {
@@ -11127,7 +11851,7 @@ type ServiceComplianceCheckOutput struct {
 
 func (x *ServiceComplianceCheckOutput) Reset() {
 	*x = ServiceComplianceCheckOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[144]
+	mi := &file_internal_contracts_signal_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11139,7 +11863,7 @@ func (x *ServiceComplianceCheckOutput) String() string {
 func (*ServiceComplianceCheckOutput) ProtoMessage() {}
 
 func (x *ServiceComplianceCheckOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[144]
+	mi := &file_internal_contracts_signal_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11152,7 +11876,7 @@ func (x *ServiceComplianceCheckOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceComplianceCheckOutput.ProtoReflect.Descriptor instead.
 func (*ServiceComplianceCheckOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{144}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *ServiceComplianceCheckOutput) GetMode() string {
@@ -11236,7 +11960,7 @@ type ServicePolicyCheckConfig struct {
 
 func (x *ServicePolicyCheckConfig) Reset() {
 	*x = ServicePolicyCheckConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[145]
+	mi := &file_internal_contracts_signal_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11248,7 +11972,7 @@ func (x *ServicePolicyCheckConfig) String() string {
 func (*ServicePolicyCheckConfig) ProtoMessage() {}
 
 func (x *ServicePolicyCheckConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[145]
+	mi := &file_internal_contracts_signal_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11261,7 +11985,7 @@ func (x *ServicePolicyCheckConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServicePolicyCheckConfig.ProtoReflect.Descriptor instead.
 func (*ServicePolicyCheckConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{145}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *ServicePolicyCheckConfig) GetMode() string {
@@ -11296,7 +12020,7 @@ type ServicePolicyCheckInput struct {
 
 func (x *ServicePolicyCheckInput) Reset() {
 	*x = ServicePolicyCheckInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[146]
+	mi := &file_internal_contracts_signal_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11308,7 +12032,7 @@ func (x *ServicePolicyCheckInput) String() string {
 func (*ServicePolicyCheckInput) ProtoMessage() {}
 
 func (x *ServicePolicyCheckInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[146]
+	mi := &file_internal_contracts_signal_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11321,7 +12045,7 @@ func (x *ServicePolicyCheckInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServicePolicyCheckInput.ProtoReflect.Descriptor instead.
 func (*ServicePolicyCheckInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{146}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *ServicePolicyCheckInput) GetMode() string {
@@ -11360,7 +12084,7 @@ type ServicePolicyCheckOutput struct {
 
 func (x *ServicePolicyCheckOutput) Reset() {
 	*x = ServicePolicyCheckOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[147]
+	mi := &file_internal_contracts_signal_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11372,7 +12096,7 @@ func (x *ServicePolicyCheckOutput) String() string {
 func (*ServicePolicyCheckOutput) ProtoMessage() {}
 
 func (x *ServicePolicyCheckOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[147]
+	mi := &file_internal_contracts_signal_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11385,7 +12109,7 @@ func (x *ServicePolicyCheckOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServicePolicyCheckOutput.ProtoReflect.Descriptor instead.
 func (*ServicePolicyCheckOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{147}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *ServicePolicyCheckOutput) GetMode() string {
@@ -11448,7 +12172,7 @@ type ServiceApprovalValidateConfig struct {
 
 func (x *ServiceApprovalValidateConfig) Reset() {
 	*x = ServiceApprovalValidateConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[148]
+	mi := &file_internal_contracts_signal_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11460,7 +12184,7 @@ func (x *ServiceApprovalValidateConfig) String() string {
 func (*ServiceApprovalValidateConfig) ProtoMessage() {}
 
 func (x *ServiceApprovalValidateConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[148]
+	mi := &file_internal_contracts_signal_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11473,7 +12197,7 @@ func (x *ServiceApprovalValidateConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceApprovalValidateConfig.ProtoReflect.Descriptor instead.
 func (*ServiceApprovalValidateConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{148}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *ServiceApprovalValidateConfig) GetMode() string {
@@ -11508,7 +12232,7 @@ type ServiceApprovalValidateInput struct {
 
 func (x *ServiceApprovalValidateInput) Reset() {
 	*x = ServiceApprovalValidateInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[149]
+	mi := &file_internal_contracts_signal_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11520,7 +12244,7 @@ func (x *ServiceApprovalValidateInput) String() string {
 func (*ServiceApprovalValidateInput) ProtoMessage() {}
 
 func (x *ServiceApprovalValidateInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[149]
+	mi := &file_internal_contracts_signal_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11533,7 +12257,7 @@ func (x *ServiceApprovalValidateInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceApprovalValidateInput.ProtoReflect.Descriptor instead.
 func (*ServiceApprovalValidateInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{149}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *ServiceApprovalValidateInput) GetMode() string {
@@ -11570,7 +12294,7 @@ type ServiceApprovalValidateOutput struct {
 
 func (x *ServiceApprovalValidateOutput) Reset() {
 	*x = ServiceApprovalValidateOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[150]
+	mi := &file_internal_contracts_signal_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11582,7 +12306,7 @@ func (x *ServiceApprovalValidateOutput) String() string {
 func (*ServiceApprovalValidateOutput) ProtoMessage() {}
 
 func (x *ServiceApprovalValidateOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[150]
+	mi := &file_internal_contracts_signal_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11595,7 +12319,7 @@ func (x *ServiceApprovalValidateOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceApprovalValidateOutput.ProtoReflect.Descriptor instead.
 func (*ServiceApprovalValidateOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{150}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *ServiceApprovalValidateOutput) GetMode() string {
@@ -11647,7 +12371,7 @@ type ServiceLiveSubmitConfig struct {
 
 func (x *ServiceLiveSubmitConfig) Reset() {
 	*x = ServiceLiveSubmitConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[151]
+	mi := &file_internal_contracts_signal_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11659,7 +12383,7 @@ func (x *ServiceLiveSubmitConfig) String() string {
 func (*ServiceLiveSubmitConfig) ProtoMessage() {}
 
 func (x *ServiceLiveSubmitConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[151]
+	mi := &file_internal_contracts_signal_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11672,7 +12396,7 @@ func (x *ServiceLiveSubmitConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceLiveSubmitConfig.ProtoReflect.Descriptor instead.
 func (*ServiceLiveSubmitConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{151}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *ServiceLiveSubmitConfig) GetTransportRef() string {
@@ -11751,7 +12475,7 @@ type ServiceLiveSubmitInput struct {
 
 func (x *ServiceLiveSubmitInput) Reset() {
 	*x = ServiceLiveSubmitInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[152]
+	mi := &file_internal_contracts_signal_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11763,7 +12487,7 @@ func (x *ServiceLiveSubmitInput) String() string {
 func (*ServiceLiveSubmitInput) ProtoMessage() {}
 
 func (x *ServiceLiveSubmitInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[152]
+	mi := &file_internal_contracts_signal_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11776,7 +12500,7 @@ func (x *ServiceLiveSubmitInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceLiveSubmitInput.ProtoReflect.Descriptor instead.
 func (*ServiceLiveSubmitInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{152}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *ServiceLiveSubmitInput) GetTransportRef() string {
@@ -11987,7 +12711,7 @@ type ServiceSubmitOutput struct {
 
 func (x *ServiceSubmitOutput) Reset() {
 	*x = ServiceSubmitOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[153]
+	mi := &file_internal_contracts_signal_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11999,7 +12723,7 @@ func (x *ServiceSubmitOutput) String() string {
 func (*ServiceSubmitOutput) ProtoMessage() {}
 
 func (x *ServiceSubmitOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[153]
+	mi := &file_internal_contracts_signal_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12012,7 +12736,7 @@ func (x *ServiceSubmitOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceSubmitOutput.ProtoReflect.Descriptor instead.
 func (*ServiceSubmitOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{153}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *ServiceSubmitOutput) GetTransportRef() string {
@@ -12154,7 +12878,7 @@ type LinkedDeviceCeremony struct {
 
 func (x *LinkedDeviceCeremony) Reset() {
 	*x = LinkedDeviceCeremony{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[154]
+	mi := &file_internal_contracts_signal_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12166,7 +12890,7 @@ func (x *LinkedDeviceCeremony) String() string {
 func (*LinkedDeviceCeremony) ProtoMessage() {}
 
 func (x *LinkedDeviceCeremony) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[154]
+	mi := &file_internal_contracts_signal_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12179,7 +12903,7 @@ func (x *LinkedDeviceCeremony) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkedDeviceCeremony.ProtoReflect.Descriptor instead.
 func (*LinkedDeviceCeremony) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{154}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *LinkedDeviceCeremony) GetDeviceDisplayName() string {
@@ -12245,7 +12969,7 @@ type ServiceOperationEnvelope struct {
 
 func (x *ServiceOperationEnvelope) Reset() {
 	*x = ServiceOperationEnvelope{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[155]
+	mi := &file_internal_contracts_signal_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12257,7 +12981,7 @@ func (x *ServiceOperationEnvelope) String() string {
 func (*ServiceOperationEnvelope) ProtoMessage() {}
 
 func (x *ServiceOperationEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[155]
+	mi := &file_internal_contracts_signal_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12270,7 +12994,7 @@ func (x *ServiceOperationEnvelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceOperationEnvelope.ProtoReflect.Descriptor instead.
 func (*ServiceOperationEnvelope) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{155}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *ServiceOperationEnvelope) GetOperationId() string {
@@ -12430,7 +13154,7 @@ type ServiceOperationPrepareOutput struct {
 
 func (x *ServiceOperationPrepareOutput) Reset() {
 	*x = ServiceOperationPrepareOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[156]
+	mi := &file_internal_contracts_signal_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12442,7 +13166,7 @@ func (x *ServiceOperationPrepareOutput) String() string {
 func (*ServiceOperationPrepareOutput) ProtoMessage() {}
 
 func (x *ServiceOperationPrepareOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[156]
+	mi := &file_internal_contracts_signal_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12455,7 +13179,7 @@ func (x *ServiceOperationPrepareOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceOperationPrepareOutput.ProtoReflect.Descriptor instead.
 func (*ServiceOperationPrepareOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{156}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *ServiceOperationPrepareOutput) GetEnvelope() *ServiceOperationEnvelope {
@@ -12532,7 +13256,7 @@ type ServiceRegisterPrepareConfig struct {
 
 func (x *ServiceRegisterPrepareConfig) Reset() {
 	*x = ServiceRegisterPrepareConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[157]
+	mi := &file_internal_contracts_signal_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12544,7 +13268,7 @@ func (x *ServiceRegisterPrepareConfig) String() string {
 func (*ServiceRegisterPrepareConfig) ProtoMessage() {}
 
 func (x *ServiceRegisterPrepareConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[157]
+	mi := &file_internal_contracts_signal_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12557,7 +13281,7 @@ func (x *ServiceRegisterPrepareConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceRegisterPrepareConfig.ProtoReflect.Descriptor instead.
 func (*ServiceRegisterPrepareConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{157}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *ServiceRegisterPrepareConfig) GetAccountRef() string {
@@ -12600,7 +13324,7 @@ type ServiceRegisterPrepareInput struct {
 
 func (x *ServiceRegisterPrepareInput) Reset() {
 	*x = ServiceRegisterPrepareInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[158]
+	mi := &file_internal_contracts_signal_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12612,7 +13336,7 @@ func (x *ServiceRegisterPrepareInput) String() string {
 func (*ServiceRegisterPrepareInput) ProtoMessage() {}
 
 func (x *ServiceRegisterPrepareInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[158]
+	mi := &file_internal_contracts_signal_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12625,7 +13349,7 @@ func (x *ServiceRegisterPrepareInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceRegisterPrepareInput.ProtoReflect.Descriptor instead.
 func (*ServiceRegisterPrepareInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{158}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *ServiceRegisterPrepareInput) GetOperationId() string {
@@ -12716,7 +13440,7 @@ type ServiceLinkPrepareConfig struct {
 
 func (x *ServiceLinkPrepareConfig) Reset() {
 	*x = ServiceLinkPrepareConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[159]
+	mi := &file_internal_contracts_signal_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12728,7 +13452,7 @@ func (x *ServiceLinkPrepareConfig) String() string {
 func (*ServiceLinkPrepareConfig) ProtoMessage() {}
 
 func (x *ServiceLinkPrepareConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[159]
+	mi := &file_internal_contracts_signal_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12741,7 +13465,7 @@ func (x *ServiceLinkPrepareConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceLinkPrepareConfig.ProtoReflect.Descriptor instead.
 func (*ServiceLinkPrepareConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{159}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *ServiceLinkPrepareConfig) GetAccountRef() string {
@@ -12785,7 +13509,7 @@ type ServiceLinkPrepareInput struct {
 
 func (x *ServiceLinkPrepareInput) Reset() {
 	*x = ServiceLinkPrepareInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[160]
+	mi := &file_internal_contracts_signal_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12797,7 +13521,7 @@ func (x *ServiceLinkPrepareInput) String() string {
 func (*ServiceLinkPrepareInput) ProtoMessage() {}
 
 func (x *ServiceLinkPrepareInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[160]
+	mi := &file_internal_contracts_signal_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12810,7 +13534,7 @@ func (x *ServiceLinkPrepareInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceLinkPrepareInput.ProtoReflect.Descriptor instead.
 func (*ServiceLinkPrepareInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{160}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *ServiceLinkPrepareInput) GetOperationId() string {
@@ -12908,7 +13632,7 @@ type ServiceSendPrepareConfig struct {
 
 func (x *ServiceSendPrepareConfig) Reset() {
 	*x = ServiceSendPrepareConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[161]
+	mi := &file_internal_contracts_signal_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12920,7 +13644,7 @@ func (x *ServiceSendPrepareConfig) String() string {
 func (*ServiceSendPrepareConfig) ProtoMessage() {}
 
 func (x *ServiceSendPrepareConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[161]
+	mi := &file_internal_contracts_signal_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12933,7 +13657,7 @@ func (x *ServiceSendPrepareConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceSendPrepareConfig.ProtoReflect.Descriptor instead.
 func (*ServiceSendPrepareConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{161}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *ServiceSendPrepareConfig) GetAccountRef() string {
@@ -12977,7 +13701,7 @@ type ServiceSendPrepareInput struct {
 
 func (x *ServiceSendPrepareInput) Reset() {
 	*x = ServiceSendPrepareInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[162]
+	mi := &file_internal_contracts_signal_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12989,7 +13713,7 @@ func (x *ServiceSendPrepareInput) String() string {
 func (*ServiceSendPrepareInput) ProtoMessage() {}
 
 func (x *ServiceSendPrepareInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[162]
+	mi := &file_internal_contracts_signal_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13002,7 +13726,7 @@ func (x *ServiceSendPrepareInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceSendPrepareInput.ProtoReflect.Descriptor instead.
 func (*ServiceSendPrepareInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{162}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *ServiceSendPrepareInput) GetOperationId() string {
@@ -13100,7 +13824,7 @@ type ServiceReceiveAdmitConfig struct {
 
 func (x *ServiceReceiveAdmitConfig) Reset() {
 	*x = ServiceReceiveAdmitConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[163]
+	mi := &file_internal_contracts_signal_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13112,7 +13836,7 @@ func (x *ServiceReceiveAdmitConfig) String() string {
 func (*ServiceReceiveAdmitConfig) ProtoMessage() {}
 
 func (x *ServiceReceiveAdmitConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[163]
+	mi := &file_internal_contracts_signal_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13125,7 +13849,7 @@ func (x *ServiceReceiveAdmitConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceReceiveAdmitConfig.ProtoReflect.Descriptor instead.
 func (*ServiceReceiveAdmitConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{163}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *ServiceReceiveAdmitConfig) GetAccountRef() string {
@@ -13168,7 +13892,7 @@ type ServiceReceiveAdmitInput struct {
 
 func (x *ServiceReceiveAdmitInput) Reset() {
 	*x = ServiceReceiveAdmitInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[164]
+	mi := &file_internal_contracts_signal_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13180,7 +13904,7 @@ func (x *ServiceReceiveAdmitInput) String() string {
 func (*ServiceReceiveAdmitInput) ProtoMessage() {}
 
 func (x *ServiceReceiveAdmitInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[164]
+	mi := &file_internal_contracts_signal_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13193,7 +13917,7 @@ func (x *ServiceReceiveAdmitInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceReceiveAdmitInput.ProtoReflect.Descriptor instead.
 func (*ServiceReceiveAdmitInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{164}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *ServiceReceiveAdmitInput) GetOperationId() string {
@@ -13284,7 +14008,7 @@ type ServiceChallengeRespondConfig struct {
 
 func (x *ServiceChallengeRespondConfig) Reset() {
 	*x = ServiceChallengeRespondConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[165]
+	mi := &file_internal_contracts_signal_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13296,7 +14020,7 @@ func (x *ServiceChallengeRespondConfig) String() string {
 func (*ServiceChallengeRespondConfig) ProtoMessage() {}
 
 func (x *ServiceChallengeRespondConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[165]
+	mi := &file_internal_contracts_signal_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13309,7 +14033,7 @@ func (x *ServiceChallengeRespondConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceChallengeRespondConfig.ProtoReflect.Descriptor instead.
 func (*ServiceChallengeRespondConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{165}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *ServiceChallengeRespondConfig) GetAccountRef() string {
@@ -13353,7 +14077,7 @@ type ServiceChallengeRespondInput struct {
 
 func (x *ServiceChallengeRespondInput) Reset() {
 	*x = ServiceChallengeRespondInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[166]
+	mi := &file_internal_contracts_signal_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13365,7 +14089,7 @@ func (x *ServiceChallengeRespondInput) String() string {
 func (*ServiceChallengeRespondInput) ProtoMessage() {}
 
 func (x *ServiceChallengeRespondInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[166]
+	mi := &file_internal_contracts_signal_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13378,7 +14102,7 @@ func (x *ServiceChallengeRespondInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceChallengeRespondInput.ProtoReflect.Descriptor instead.
 func (*ServiceChallengeRespondInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{166}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *ServiceChallengeRespondInput) GetOperationId() string {
@@ -13474,7 +14198,7 @@ type UsernameProofPrepareConfig struct {
 
 func (x *UsernameProofPrepareConfig) Reset() {
 	*x = UsernameProofPrepareConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[167]
+	mi := &file_internal_contracts_signal_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13486,7 +14210,7 @@ func (x *UsernameProofPrepareConfig) String() string {
 func (*UsernameProofPrepareConfig) ProtoMessage() {}
 
 func (x *UsernameProofPrepareConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[167]
+	mi := &file_internal_contracts_signal_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13499,7 +14223,7 @@ func (x *UsernameProofPrepareConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameProofPrepareConfig.ProtoReflect.Descriptor instead.
 func (*UsernameProofPrepareConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{167}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *UsernameProofPrepareConfig) GetAccountRef() string {
@@ -13523,7 +14247,7 @@ type UsernameProofPrepareInput struct {
 
 func (x *UsernameProofPrepareInput) Reset() {
 	*x = UsernameProofPrepareInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[168]
+	mi := &file_internal_contracts_signal_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13535,7 +14259,7 @@ func (x *UsernameProofPrepareInput) String() string {
 func (*UsernameProofPrepareInput) ProtoMessage() {}
 
 func (x *UsernameProofPrepareInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[168]
+	mi := &file_internal_contracts_signal_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13548,7 +14272,7 @@ func (x *UsernameProofPrepareInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameProofPrepareInput.ProtoReflect.Descriptor instead.
 func (*UsernameProofPrepareInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{168}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *UsernameProofPrepareInput) GetOperationId() string {
@@ -13602,7 +14326,7 @@ type BackupManifestVerifyConfig struct {
 
 func (x *BackupManifestVerifyConfig) Reset() {
 	*x = BackupManifestVerifyConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[169]
+	mi := &file_internal_contracts_signal_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13614,7 +14338,7 @@ func (x *BackupManifestVerifyConfig) String() string {
 func (*BackupManifestVerifyConfig) ProtoMessage() {}
 
 func (x *BackupManifestVerifyConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[169]
+	mi := &file_internal_contracts_signal_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13627,7 +14351,7 @@ func (x *BackupManifestVerifyConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupManifestVerifyConfig.ProtoReflect.Descriptor instead.
 func (*BackupManifestVerifyConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{169}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *BackupManifestVerifyConfig) GetAccountRef() string {
@@ -13652,7 +14376,7 @@ type BackupManifestVerifyInput struct {
 
 func (x *BackupManifestVerifyInput) Reset() {
 	*x = BackupManifestVerifyInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[170]
+	mi := &file_internal_contracts_signal_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13664,7 +14388,7 @@ func (x *BackupManifestVerifyInput) String() string {
 func (*BackupManifestVerifyInput) ProtoMessage() {}
 
 func (x *BackupManifestVerifyInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[170]
+	mi := &file_internal_contracts_signal_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13677,7 +14401,7 @@ func (x *BackupManifestVerifyInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupManifestVerifyInput.ProtoReflect.Descriptor instead.
 func (*BackupManifestVerifyInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{170}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *BackupManifestVerifyInput) GetOperationId() string {
@@ -13738,7 +14462,7 @@ type BackupAuthPrepareConfig struct {
 
 func (x *BackupAuthPrepareConfig) Reset() {
 	*x = BackupAuthPrepareConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[171]
+	mi := &file_internal_contracts_signal_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13750,7 +14474,7 @@ func (x *BackupAuthPrepareConfig) String() string {
 func (*BackupAuthPrepareConfig) ProtoMessage() {}
 
 func (x *BackupAuthPrepareConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[171]
+	mi := &file_internal_contracts_signal_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13763,7 +14487,7 @@ func (x *BackupAuthPrepareConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupAuthPrepareConfig.ProtoReflect.Descriptor instead.
 func (*BackupAuthPrepareConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{171}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *BackupAuthPrepareConfig) GetAccountRef() string {
@@ -13787,7 +14511,7 @@ type BackupAuthPrepareInput struct {
 
 func (x *BackupAuthPrepareInput) Reset() {
 	*x = BackupAuthPrepareInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[172]
+	mi := &file_internal_contracts_signal_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13799,7 +14523,7 @@ func (x *BackupAuthPrepareInput) String() string {
 func (*BackupAuthPrepareInput) ProtoMessage() {}
 
 func (x *BackupAuthPrepareInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[172]
+	mi := &file_internal_contracts_signal_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13812,7 +14536,7 @@ func (x *BackupAuthPrepareInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupAuthPrepareInput.ProtoReflect.Descriptor instead.
 func (*BackupAuthPrepareInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{172}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *BackupAuthPrepareInput) GetOperationId() string {
@@ -13867,7 +14591,7 @@ type ServiceTestRegisterConfig struct {
 
 func (x *ServiceTestRegisterConfig) Reset() {
 	*x = ServiceTestRegisterConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[173]
+	mi := &file_internal_contracts_signal_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13879,7 +14603,7 @@ func (x *ServiceTestRegisterConfig) String() string {
 func (*ServiceTestRegisterConfig) ProtoMessage() {}
 
 func (x *ServiceTestRegisterConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[173]
+	mi := &file_internal_contracts_signal_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13892,7 +14616,7 @@ func (x *ServiceTestRegisterConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestRegisterConfig.ProtoReflect.Descriptor instead.
 func (*ServiceTestRegisterConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{173}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *ServiceTestRegisterConfig) GetAccountRef() string {
@@ -13928,7 +14652,7 @@ type ServiceTestRegisterInput struct {
 
 func (x *ServiceTestRegisterInput) Reset() {
 	*x = ServiceTestRegisterInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[174]
+	mi := &file_internal_contracts_signal_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13940,7 +14664,7 @@ func (x *ServiceTestRegisterInput) String() string {
 func (*ServiceTestRegisterInput) ProtoMessage() {}
 
 func (x *ServiceTestRegisterInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[174]
+	mi := &file_internal_contracts_signal_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13953,7 +14677,7 @@ func (x *ServiceTestRegisterInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestRegisterInput.ProtoReflect.Descriptor instead.
 func (*ServiceTestRegisterInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{174}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *ServiceTestRegisterInput) GetAccountRef() string {
@@ -14043,7 +14767,7 @@ type ServiceTestLinkDeviceConfig struct {
 
 func (x *ServiceTestLinkDeviceConfig) Reset() {
 	*x = ServiceTestLinkDeviceConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[175]
+	mi := &file_internal_contracts_signal_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14055,7 +14779,7 @@ func (x *ServiceTestLinkDeviceConfig) String() string {
 func (*ServiceTestLinkDeviceConfig) ProtoMessage() {}
 
 func (x *ServiceTestLinkDeviceConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[175]
+	mi := &file_internal_contracts_signal_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14068,7 +14792,7 @@ func (x *ServiceTestLinkDeviceConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestLinkDeviceConfig.ProtoReflect.Descriptor instead.
 func (*ServiceTestLinkDeviceConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{175}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{182}
 }
 
 func (x *ServiceTestLinkDeviceConfig) GetAccountRef() string {
@@ -14104,7 +14828,7 @@ type ServiceTestLinkDeviceInput struct {
 
 func (x *ServiceTestLinkDeviceInput) Reset() {
 	*x = ServiceTestLinkDeviceInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[176]
+	mi := &file_internal_contracts_signal_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14116,7 +14840,7 @@ func (x *ServiceTestLinkDeviceInput) String() string {
 func (*ServiceTestLinkDeviceInput) ProtoMessage() {}
 
 func (x *ServiceTestLinkDeviceInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[176]
+	mi := &file_internal_contracts_signal_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14129,7 +14853,7 @@ func (x *ServiceTestLinkDeviceInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestLinkDeviceInput.ProtoReflect.Descriptor instead.
 func (*ServiceTestLinkDeviceInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{176}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *ServiceTestLinkDeviceInput) GetAccountRef() string {
@@ -14219,7 +14943,7 @@ type ServiceTestSendConfig struct {
 
 func (x *ServiceTestSendConfig) Reset() {
 	*x = ServiceTestSendConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[177]
+	mi := &file_internal_contracts_signal_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14231,7 +14955,7 @@ func (x *ServiceTestSendConfig) String() string {
 func (*ServiceTestSendConfig) ProtoMessage() {}
 
 func (x *ServiceTestSendConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[177]
+	mi := &file_internal_contracts_signal_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14244,7 +14968,7 @@ func (x *ServiceTestSendConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestSendConfig.ProtoReflect.Descriptor instead.
 func (*ServiceTestSendConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{177}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *ServiceTestSendConfig) GetAccountRef() string {
@@ -14281,7 +15005,7 @@ type ServiceTestSendInput struct {
 
 func (x *ServiceTestSendInput) Reset() {
 	*x = ServiceTestSendInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[178]
+	mi := &file_internal_contracts_signal_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14293,7 +15017,7 @@ func (x *ServiceTestSendInput) String() string {
 func (*ServiceTestSendInput) ProtoMessage() {}
 
 func (x *ServiceTestSendInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[178]
+	mi := &file_internal_contracts_signal_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14306,7 +15030,7 @@ func (x *ServiceTestSendInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestSendInput.ProtoReflect.Descriptor instead.
 func (*ServiceTestSendInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{178}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *ServiceTestSendInput) GetAccountRef() string {
@@ -14403,7 +15127,7 @@ type ServiceTestReceiveConfig struct {
 
 func (x *ServiceTestReceiveConfig) Reset() {
 	*x = ServiceTestReceiveConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[179]
+	mi := &file_internal_contracts_signal_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14415,7 +15139,7 @@ func (x *ServiceTestReceiveConfig) String() string {
 func (*ServiceTestReceiveConfig) ProtoMessage() {}
 
 func (x *ServiceTestReceiveConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[179]
+	mi := &file_internal_contracts_signal_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14428,7 +15152,7 @@ func (x *ServiceTestReceiveConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestReceiveConfig.ProtoReflect.Descriptor instead.
 func (*ServiceTestReceiveConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{179}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *ServiceTestReceiveConfig) GetAccountRef() string {
@@ -14464,7 +15188,7 @@ type ServiceTestReceiveInput struct {
 
 func (x *ServiceTestReceiveInput) Reset() {
 	*x = ServiceTestReceiveInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[180]
+	mi := &file_internal_contracts_signal_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14476,7 +15200,7 @@ func (x *ServiceTestReceiveInput) String() string {
 func (*ServiceTestReceiveInput) ProtoMessage() {}
 
 func (x *ServiceTestReceiveInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[180]
+	mi := &file_internal_contracts_signal_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14489,7 +15213,7 @@ func (x *ServiceTestReceiveInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestReceiveInput.ProtoReflect.Descriptor instead.
 func (*ServiceTestReceiveInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{180}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *ServiceTestReceiveInput) GetAccountRef() string {
@@ -14579,7 +15303,7 @@ type ServiceTestUsernameReserveConfig struct {
 
 func (x *ServiceTestUsernameReserveConfig) Reset() {
 	*x = ServiceTestUsernameReserveConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[181]
+	mi := &file_internal_contracts_signal_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14591,7 +15315,7 @@ func (x *ServiceTestUsernameReserveConfig) String() string {
 func (*ServiceTestUsernameReserveConfig) ProtoMessage() {}
 
 func (x *ServiceTestUsernameReserveConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[181]
+	mi := &file_internal_contracts_signal_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14604,7 +15328,7 @@ func (x *ServiceTestUsernameReserveConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestUsernameReserveConfig.ProtoReflect.Descriptor instead.
 func (*ServiceTestUsernameReserveConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{181}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{188}
 }
 
 func (x *ServiceTestUsernameReserveConfig) GetAccountRef() string {
@@ -14643,7 +15367,7 @@ type ServiceTestUsernameReserveInput struct {
 
 func (x *ServiceTestUsernameReserveInput) Reset() {
 	*x = ServiceTestUsernameReserveInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[182]
+	mi := &file_internal_contracts_signal_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14655,7 +15379,7 @@ func (x *ServiceTestUsernameReserveInput) String() string {
 func (*ServiceTestUsernameReserveInput) ProtoMessage() {}
 
 func (x *ServiceTestUsernameReserveInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[182]
+	mi := &file_internal_contracts_signal_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14668,7 +15392,7 @@ func (x *ServiceTestUsernameReserveInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestUsernameReserveInput.ProtoReflect.Descriptor instead.
 func (*ServiceTestUsernameReserveInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{182}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *ServiceTestUsernameReserveInput) GetAccountRef() string {
@@ -14779,7 +15503,7 @@ type ServiceTestBackupUploadConfig struct {
 
 func (x *ServiceTestBackupUploadConfig) Reset() {
 	*x = ServiceTestBackupUploadConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[183]
+	mi := &file_internal_contracts_signal_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14791,7 +15515,7 @@ func (x *ServiceTestBackupUploadConfig) String() string {
 func (*ServiceTestBackupUploadConfig) ProtoMessage() {}
 
 func (x *ServiceTestBackupUploadConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[183]
+	mi := &file_internal_contracts_signal_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14804,7 +15528,7 @@ func (x *ServiceTestBackupUploadConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestBackupUploadConfig.ProtoReflect.Descriptor instead.
 func (*ServiceTestBackupUploadConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{183}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *ServiceTestBackupUploadConfig) GetAccountRef() string {
@@ -14840,7 +15564,7 @@ type ServiceTestBackupUploadInput struct {
 
 func (x *ServiceTestBackupUploadInput) Reset() {
 	*x = ServiceTestBackupUploadInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[184]
+	mi := &file_internal_contracts_signal_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14852,7 +15576,7 @@ func (x *ServiceTestBackupUploadInput) String() string {
 func (*ServiceTestBackupUploadInput) ProtoMessage() {}
 
 func (x *ServiceTestBackupUploadInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[184]
+	mi := &file_internal_contracts_signal_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14865,7 +15589,7 @@ func (x *ServiceTestBackupUploadInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestBackupUploadInput.ProtoReflect.Descriptor instead.
 func (*ServiceTestBackupUploadInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{184}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{191}
 }
 
 func (x *ServiceTestBackupUploadInput) GetAccountRef() string {
@@ -14955,7 +15679,7 @@ type ServiceTestBackupDownloadConfig struct {
 
 func (x *ServiceTestBackupDownloadConfig) Reset() {
 	*x = ServiceTestBackupDownloadConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[185]
+	mi := &file_internal_contracts_signal_proto_msgTypes[192]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14967,7 +15691,7 @@ func (x *ServiceTestBackupDownloadConfig) String() string {
 func (*ServiceTestBackupDownloadConfig) ProtoMessage() {}
 
 func (x *ServiceTestBackupDownloadConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[185]
+	mi := &file_internal_contracts_signal_proto_msgTypes[192]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14980,7 +15704,7 @@ func (x *ServiceTestBackupDownloadConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestBackupDownloadConfig.ProtoReflect.Descriptor instead.
 func (*ServiceTestBackupDownloadConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{185}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{192}
 }
 
 func (x *ServiceTestBackupDownloadConfig) GetAccountRef() string {
@@ -15016,7 +15740,7 @@ type ServiceTestBackupDownloadInput struct {
 
 func (x *ServiceTestBackupDownloadInput) Reset() {
 	*x = ServiceTestBackupDownloadInput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[186]
+	mi := &file_internal_contracts_signal_proto_msgTypes[193]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15028,7 +15752,7 @@ func (x *ServiceTestBackupDownloadInput) String() string {
 func (*ServiceTestBackupDownloadInput) ProtoMessage() {}
 
 func (x *ServiceTestBackupDownloadInput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[186]
+	mi := &file_internal_contracts_signal_proto_msgTypes[193]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15041,7 +15765,7 @@ func (x *ServiceTestBackupDownloadInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestBackupDownloadInput.ProtoReflect.Descriptor instead.
 func (*ServiceTestBackupDownloadInput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{186}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{193}
 }
 
 func (x *ServiceTestBackupDownloadInput) GetAccountRef() string {
@@ -15140,7 +15864,7 @@ type ServiceTestOutput struct {
 
 func (x *ServiceTestOutput) Reset() {
 	*x = ServiceTestOutput{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[187]
+	mi := &file_internal_contracts_signal_proto_msgTypes[194]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15152,7 +15876,7 @@ func (x *ServiceTestOutput) String() string {
 func (*ServiceTestOutput) ProtoMessage() {}
 
 func (x *ServiceTestOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[187]
+	mi := &file_internal_contracts_signal_proto_msgTypes[194]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15165,7 +15889,7 @@ func (x *ServiceTestOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceTestOutput.ProtoReflect.Descriptor instead.
 func (*ServiceTestOutput) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{187}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{194}
 }
 
 func (x *ServiceTestOutput) GetAccountRef() string {
@@ -15255,7 +15979,7 @@ type ServiceEnvelopeTriggerConfig struct {
 
 func (x *ServiceEnvelopeTriggerConfig) Reset() {
 	*x = ServiceEnvelopeTriggerConfig{}
-	mi := &file_internal_contracts_signal_proto_msgTypes[188]
+	mi := &file_internal_contracts_signal_proto_msgTypes[195]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15267,7 +15991,7 @@ func (x *ServiceEnvelopeTriggerConfig) String() string {
 func (*ServiceEnvelopeTriggerConfig) ProtoMessage() {}
 
 func (x *ServiceEnvelopeTriggerConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_contracts_signal_proto_msgTypes[188]
+	mi := &file_internal_contracts_signal_proto_msgTypes[195]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15280,7 +16004,7 @@ func (x *ServiceEnvelopeTriggerConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceEnvelopeTriggerConfig.ProtoReflect.Descriptor instead.
 func (*ServiceEnvelopeTriggerConfig) Descriptor() ([]byte, []int) {
-	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{188}
+	return file_internal_contracts_signal_proto_rawDescGZIP(), []int{195}
 }
 
 func (x *ServiceEnvelopeTriggerConfig) GetSourceRef() string {
@@ -15779,7 +16503,7 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	" \x01(\tR\rauthHeaderEnv\x12,\n" +
 	"\x12request_timeout_ms\x18\v \x01(\rR\x10requestTimeoutMs\x12.\n" +
 	"\x13allow_insecure_http\x18\f \x01(\bR\x11allowInsecureHttp\x12;\n" +
-	"\x1aallow_object_store_backend\x18\r \x01(\bR\x17allowObjectStoreBackend\"\xbb\x04\n" +
+	"\x1aallow_object_store_backend\x18\r \x01(\bR\x17allowObjectStoreBackend\"\xf6\x06\n" +
 	"\x15EnvelopeQueueMetadata\x12!\n" +
 	"\fenvelope_ref\x18\x01 \x01(\tR\venvelopeRef\x12\x14\n" +
 	"\x05queue\x18\x02 \x01(\tR\x05queue\x12\x16\n" +
@@ -15800,7 +16524,68 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\racked_at_unix\x18\r \x01(\x03R\vackedAtUnix\x12(\n" +
 	"\x10released_at_unix\x18\x0e \x01(\x03R\x0ereleasedAtUnix\x12#\n" +
 	"\rattempt_count\x18\x0f \x01(\rR\fattemptCount\x12$\n" +
-	"\x0elast_error_ref\x18\x10 \x01(\tR\flastErrorRef\"2\n" +
+	"\x0elast_error_ref\x18\x10 \x01(\tR\flastErrorRef\x121\n" +
+	"\x15dead_lettered_at_unix\x18\x11 \x01(\x03R\x12deadLetteredAtUnix\x12/\n" +
+	"\x14dead_lettered_by_ref\x18\x12 \x01(\tR\x11deadLetteredByRef\x12\x1d\n" +
+	"\n" +
+	"reason_ref\x18\x13 \x01(\tR\treasonRef\x121\n" +
+	"\x15last_error_ref_sha256\x18\x14 \x01(\tR\x12lastErrorRefSha256\x12.\n" +
+	"\x13last_error_redacted\x18\x15 \x01(\bR\x11lastErrorRedacted\x12*\n" +
+	"\x11reason_ref_sha256\x18\x16 \x01(\tR\x0freasonRefSha256\x12'\n" +
+	"\x0freason_redacted\x18\x17 \x01(\bR\x0ereasonRedacted\"\xff\x01\n" +
+	"\x14EnvelopeStatusConfig\x12\x1b\n" +
+	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12\x14\n" +
+	"\x05queue\x18\x02 \x01(\tR\x05queue\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12!\n" +
+	"\fenvelope_ref\x18\x04 \x01(\tR\venvelopeRef\x12\x1f\n" +
+	"\vmessage_ref\x18\x05 \x01(\tR\n" +
+	"messageRef\x12\x1d\n" +
+	"\n" +
+	"sender_ref\x18\x06 \x01(\tR\tsenderRef\x12#\n" +
+	"\rrecipient_ref\x18\a \x01(\tR\frecipientRef\x12\x14\n" +
+	"\x05limit\x18\b \x01(\rR\x05limit\"\xfe\x01\n" +
+	"\x13EnvelopeStatusInput\x12\x1b\n" +
+	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12\x14\n" +
+	"\x05queue\x18\x02 \x01(\tR\x05queue\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12!\n" +
+	"\fenvelope_ref\x18\x04 \x01(\tR\venvelopeRef\x12\x1f\n" +
+	"\vmessage_ref\x18\x05 \x01(\tR\n" +
+	"messageRef\x12\x1d\n" +
+	"\n" +
+	"sender_ref\x18\x06 \x01(\tR\tsenderRef\x12#\n" +
+	"\rrecipient_ref\x18\a \x01(\tR\frecipientRef\x12\x14\n" +
+	"\x05limit\x18\b \x01(\rR\x05limit\"\x98\x06\n" +
+	"\x12EnvelopeStatusItem\x12!\n" +
+	"\fenvelope_ref\x18\x01 \x01(\tR\venvelopeRef\x12\x14\n" +
+	"\x05queue\x18\x02 \x01(\tR\x05queue\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x1d\n" +
+	"\n" +
+	"sender_ref\x18\x04 \x01(\tR\tsenderRef\x12#\n" +
+	"\rrecipient_ref\x18\x05 \x01(\tR\frecipientRef\x12\x1f\n" +
+	"\vmessage_ref\x18\x06 \x01(\tR\n" +
+	"messageRef\x12&\n" +
+	"\x0fcreated_at_unix\x18\a \x01(\x03R\rcreatedAtUnix\x12&\n" +
+	"\x0fclaimed_at_unix\x18\b \x01(\x03R\rclaimedAtUnix\x12(\n" +
+	"\x10received_at_unix\x18\t \x01(\x03R\x0ereceivedAtUnix\x12\"\n" +
+	"\racked_at_unix\x18\n" +
+	" \x01(\x03R\vackedAtUnix\x12(\n" +
+	"\x10released_at_unix\x18\v \x01(\x03R\x0ereleasedAtUnix\x121\n" +
+	"\x15dead_lettered_at_unix\x18\f \x01(\x03R\x12deadLetteredAtUnix\x12#\n" +
+	"\rattempt_count\x18\r \x01(\rR\fattemptCount\x12$\n" +
+	"\x0elast_error_ref\x18\x0e \x01(\tR\flastErrorRef\x121\n" +
+	"\x15last_error_ref_sha256\x18\x0f \x01(\tR\x12lastErrorRefSha256\x12.\n" +
+	"\x13last_error_redacted\x18\x10 \x01(\bR\x11lastErrorRedacted\x12\x1d\n" +
+	"\n" +
+	"reason_ref\x18\x11 \x01(\tR\treasonRef\x12*\n" +
+	"\x11reason_ref_sha256\x18\x12 \x01(\tR\x0freasonRefSha256\x12'\n" +
+	"\x0freason_redacted\x18\x13 \x01(\bR\x0ereasonRedacted\x12/\n" +
+	"\x14dead_lettered_by_ref\x18\x14 \x01(\tR\x11deadLetteredByRef\"\xaf\x01\n" +
+	"\x14EnvelopeStatusOutput\x12D\n" +
+	"\x05items\x18\x01 \x03(\v2..workflow.plugins.signal.v1.EnvelopeStatusItemR\x05items\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\rR\x05count\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12\x1d\n" +
+	"\n" +
+	"status_ref\x18\x04 \x01(\tR\tstatusRef\"2\n" +
 	"\x13OutboxEnqueueConfig\x12\x1b\n" +
 	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\"\xf1\x02\n" +
 	"\x12OutboxEnqueueInput\x12\x1b\n" +
@@ -15931,9 +16716,10 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x0fOutboxAckOutput\x12!\n" +
 	"\fenvelope_ref\x18\x01 \x01(\tR\venvelopeRef\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12M\n" +
-	"\bmetadata\x18\x03 \x01(\v21.workflow.plugins.signal.v1.EnvelopeQueueMetadataR\bmetadata\"2\n" +
+	"\bmetadata\x18\x03 \x01(\v21.workflow.plugins.signal.v1.EnvelopeQueueMetadataR\bmetadata\"p\n" +
 	"\x13OutboxReleaseConfig\x12\x1b\n" +
-	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\"\x8e\x02\n" +
+	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12<\n" +
+	"\x1bdead_letter_on_max_attempts\x18\x02 \x01(\bR\x17deadLetterOnMaxAttempts\"\xcc\x02\n" +
 	"\x12OutboxReleaseInput\x12\x1b\n" +
 	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12!\n" +
 	"\fenvelope_ref\x18\x02 \x01(\tR\venvelopeRef\x12\x1b\n" +
@@ -15941,8 +16727,23 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x0freleased_by_ref\x18\x04 \x01(\tR\rreleasedByRef\x12$\n" +
 	"\x0elast_error_ref\x18\x05 \x01(\tR\flastErrorRef\x12!\n" +
 	"\fmax_attempts\x18\x06 \x01(\rR\vmaxAttempts\x12*\n" +
-	"\x11requested_at_unix\x18\a \x01(\x03R\x0frequestedAtUnix\"\x9f\x01\n" +
+	"\x11requested_at_unix\x18\a \x01(\x03R\x0frequestedAtUnix\x12<\n" +
+	"\x1bdead_letter_on_max_attempts\x18\b \x01(\bR\x17deadLetterOnMaxAttempts\"\x9f\x01\n" +
 	"\x13OutboxReleaseOutput\x12!\n" +
+	"\fenvelope_ref\x18\x01 \x01(\tR\venvelopeRef\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x12M\n" +
+	"\bmetadata\x18\x03 \x01(\v21.workflow.plugins.signal.v1.EnvelopeQueueMetadataR\bmetadata\"5\n" +
+	"\x16OutboxDeadLetterConfig\x12\x1b\n" +
+	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\"\xf0\x01\n" +
+	"\x15OutboxDeadLetterInput\x12\x1b\n" +
+	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12!\n" +
+	"\fenvelope_ref\x18\x02 \x01(\tR\venvelopeRef\x12\x1b\n" +
+	"\tlease_ref\x18\x03 \x01(\tR\bleaseRef\x12/\n" +
+	"\x14dead_lettered_by_ref\x18\x04 \x01(\tR\x11deadLetteredByRef\x12\x1d\n" +
+	"\n" +
+	"reason_ref\x18\x05 \x01(\tR\treasonRef\x12*\n" +
+	"\x11requested_at_unix\x18\x06 \x01(\x03R\x0frequestedAtUnix\"\xa2\x01\n" +
+	"\x16OutboxDeadLetterOutput\x12!\n" +
 	"\fenvelope_ref\x18\x01 \x01(\tR\venvelopeRef\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12M\n" +
 	"\bmetadata\x18\x03 \x01(\v21.workflow.plugins.signal.v1.EnvelopeQueueMetadataR\bmetadata\"1\n" +
@@ -16827,7 +17628,7 @@ func file_internal_contracts_signal_proto_rawDescGZIP() []byte {
 	return file_internal_contracts_signal_proto_rawDescData
 }
 
-var file_internal_contracts_signal_proto_msgTypes = make([]protoimpl.MessageInfo, 191)
+var file_internal_contracts_signal_proto_msgTypes = make([]protoimpl.MessageInfo, 198)
 var file_internal_contracts_signal_proto_goTypes = []any{
 	(*IdentityStoreConfig)(nil),               // 0: workflow.plugins.signal.v1.IdentityStoreConfig
 	(*SpaceConfig)(nil),                       // 1: workflow.plugins.signal.v1.SpaceConfig
@@ -16893,133 +17694,140 @@ var file_internal_contracts_signal_proto_goTypes = []any{
 	(*SenderUnsealOutput)(nil),                // 61: workflow.plugins.signal.v1.SenderUnsealOutput
 	(*EnvelopeStoreConfig)(nil),               // 62: workflow.plugins.signal.v1.EnvelopeStoreConfig
 	(*EnvelopeQueueMetadata)(nil),             // 63: workflow.plugins.signal.v1.EnvelopeQueueMetadata
-	(*OutboxEnqueueConfig)(nil),               // 64: workflow.plugins.signal.v1.OutboxEnqueueConfig
-	(*OutboxEnqueueInput)(nil),                // 65: workflow.plugins.signal.v1.OutboxEnqueueInput
-	(*OutboxEnqueueOutput)(nil),               // 66: workflow.plugins.signal.v1.OutboxEnqueueOutput
-	(*OutboxClaimConfig)(nil),                 // 67: workflow.plugins.signal.v1.OutboxClaimConfig
-	(*OutboxClaimInput)(nil),                  // 68: workflow.plugins.signal.v1.OutboxClaimInput
-	(*OutboxClaimOutput)(nil),                 // 69: workflow.plugins.signal.v1.OutboxClaimOutput
-	(*SignalTransportEnvelope)(nil),           // 70: workflow.plugins.signal.v1.SignalTransportEnvelope
-	(*OutboxHandoffConfig)(nil),               // 71: workflow.plugins.signal.v1.OutboxHandoffConfig
-	(*OutboxHandoffInput)(nil),                // 72: workflow.plugins.signal.v1.OutboxHandoffInput
-	(*OutboxHandoffOutput)(nil),               // 73: workflow.plugins.signal.v1.OutboxHandoffOutput
-	(*TransportAdmitConfig)(nil),              // 74: workflow.plugins.signal.v1.TransportAdmitConfig
-	(*TransportAdmitInput)(nil),               // 75: workflow.plugins.signal.v1.TransportAdmitInput
-	(*TransportAdmitOutput)(nil),              // 76: workflow.plugins.signal.v1.TransportAdmitOutput
-	(*OutboxAckConfig)(nil),                   // 77: workflow.plugins.signal.v1.OutboxAckConfig
-	(*OutboxAckInput)(nil),                    // 78: workflow.plugins.signal.v1.OutboxAckInput
-	(*OutboxAckOutput)(nil),                   // 79: workflow.plugins.signal.v1.OutboxAckOutput
-	(*OutboxReleaseConfig)(nil),               // 80: workflow.plugins.signal.v1.OutboxReleaseConfig
-	(*OutboxReleaseInput)(nil),                // 81: workflow.plugins.signal.v1.OutboxReleaseInput
-	(*OutboxReleaseOutput)(nil),               // 82: workflow.plugins.signal.v1.OutboxReleaseOutput
-	(*InboxReceiveConfig)(nil),                // 83: workflow.plugins.signal.v1.InboxReceiveConfig
-	(*InboxReceiveInput)(nil),                 // 84: workflow.plugins.signal.v1.InboxReceiveInput
-	(*InboxReceiveOutput)(nil),                // 85: workflow.plugins.signal.v1.InboxReceiveOutput
-	(*InboxDecryptConfig)(nil),                // 86: workflow.plugins.signal.v1.InboxDecryptConfig
-	(*InboxDecryptInput)(nil),                 // 87: workflow.plugins.signal.v1.InboxDecryptInput
-	(*InboxDecryptOutput)(nil),                // 88: workflow.plugins.signal.v1.InboxDecryptOutput
-	(*BlobCiphertext)(nil),                    // 89: workflow.plugins.signal.v1.BlobCiphertext
-	(*BlobEncryptConfig)(nil),                 // 90: workflow.plugins.signal.v1.BlobEncryptConfig
-	(*BlobEncryptInput)(nil),                  // 91: workflow.plugins.signal.v1.BlobEncryptInput
-	(*BlobEncryptOutput)(nil),                 // 92: workflow.plugins.signal.v1.BlobEncryptOutput
-	(*BlobDecryptConfig)(nil),                 // 93: workflow.plugins.signal.v1.BlobDecryptConfig
-	(*BlobDecryptInput)(nil),                  // 94: workflow.plugins.signal.v1.BlobDecryptInput
-	(*BlobDecryptOutput)(nil),                 // 95: workflow.plugins.signal.v1.BlobDecryptOutput
-	(*AccountKeysConfig)(nil),                 // 96: workflow.plugins.signal.v1.AccountKeysConfig
-	(*AccountKeysInput)(nil),                  // 97: workflow.plugins.signal.v1.AccountKeysInput
-	(*AccountKeysOutput)(nil),                 // 98: workflow.plugins.signal.v1.AccountKeysOutput
-	(*UsernameLinkCreateConfig)(nil),          // 99: workflow.plugins.signal.v1.UsernameLinkCreateConfig
-	(*UsernameLinkCreateInput)(nil),           // 100: workflow.plugins.signal.v1.UsernameLinkCreateInput
-	(*UsernameLinkCreateOutput)(nil),          // 101: workflow.plugins.signal.v1.UsernameLinkCreateOutput
-	(*UsernameLinkDecryptConfig)(nil),         // 102: workflow.plugins.signal.v1.UsernameLinkDecryptConfig
-	(*UsernameLinkDecryptInput)(nil),          // 103: workflow.plugins.signal.v1.UsernameLinkDecryptInput
-	(*UsernameLinkDecryptOutput)(nil),         // 104: workflow.plugins.signal.v1.UsernameLinkDecryptOutput
-	(*UsernameCandidateArtifact)(nil),         // 105: workflow.plugins.signal.v1.UsernameCandidateArtifact
-	(*UsernameArtifactPrepareConfig)(nil),     // 106: workflow.plugins.signal.v1.UsernameArtifactPrepareConfig
-	(*UsernameArtifactPrepareInput)(nil),      // 107: workflow.plugins.signal.v1.UsernameArtifactPrepareInput
-	(*UsernameArtifactPrepareOutput)(nil),     // 108: workflow.plugins.signal.v1.UsernameArtifactPrepareOutput
-	(*OfficialServiceBoundaryConfig)(nil),     // 109: workflow.plugins.signal.v1.OfficialServiceBoundaryConfig
-	(*ServiceTransportConfig)(nil),            // 110: workflow.plugins.signal.v1.ServiceTransportConfig
-	(*LivePolicyConfig)(nil),                  // 111: workflow.plugins.signal.v1.LivePolicyConfig
-	(*ApprovalPackage)(nil),                   // 112: workflow.plugins.signal.v1.ApprovalPackage
-	(*KeyCustodyConfig)(nil),                  // 113: workflow.plugins.signal.v1.KeyCustodyConfig
-	(*PersistentCustodyConfig)(nil),           // 114: workflow.plugins.signal.v1.PersistentCustodyConfig
-	(*CustodyStoreConfig)(nil),                // 115: workflow.plugins.signal.v1.CustodyStoreConfig
-	(*CustodyMetadata)(nil),                   // 116: workflow.plugins.signal.v1.CustodyMetadata
-	(*CustodyCreateConfig)(nil),               // 117: workflow.plugins.signal.v1.CustodyCreateConfig
-	(*CustodyCreateInput)(nil),                // 118: workflow.plugins.signal.v1.CustodyCreateInput
-	(*CustodyCreateOutput)(nil),               // 119: workflow.plugins.signal.v1.CustodyCreateOutput
-	(*CustodyRotateConfig)(nil),               // 120: workflow.plugins.signal.v1.CustodyRotateConfig
-	(*CustodyRotateInput)(nil),                // 121: workflow.plugins.signal.v1.CustodyRotateInput
-	(*CustodyRotateOutput)(nil),               // 122: workflow.plugins.signal.v1.CustodyRotateOutput
-	(*CustodyRestoreConfig)(nil),              // 123: workflow.plugins.signal.v1.CustodyRestoreConfig
-	(*CustodyRestoreInput)(nil),               // 124: workflow.plugins.signal.v1.CustodyRestoreInput
-	(*CustodyRestoreOutput)(nil),              // 125: workflow.plugins.signal.v1.CustodyRestoreOutput
-	(*CustodyRevokeConfig)(nil),               // 126: workflow.plugins.signal.v1.CustodyRevokeConfig
-	(*CustodyRevokeInput)(nil),                // 127: workflow.plugins.signal.v1.CustodyRevokeInput
-	(*CustodyRevokeOutput)(nil),               // 128: workflow.plugins.signal.v1.CustodyRevokeOutput
-	(*CustodyInspectConfig)(nil),              // 129: workflow.plugins.signal.v1.CustodyInspectConfig
-	(*CustodyInspectInput)(nil),               // 130: workflow.plugins.signal.v1.CustodyInspectInput
-	(*CustodyInspectOutput)(nil),              // 131: workflow.plugins.signal.v1.CustodyInspectOutput
-	(*CustodyAttestConfig)(nil),               // 132: workflow.plugins.signal.v1.CustodyAttestConfig
-	(*CustodyAttestInput)(nil),                // 133: workflow.plugins.signal.v1.CustodyAttestInput
-	(*CustodyAttestOutput)(nil),               // 134: workflow.plugins.signal.v1.CustodyAttestOutput
-	(*CustodyExportRequestConfig)(nil),        // 135: workflow.plugins.signal.v1.CustodyExportRequestConfig
-	(*CustodyExportRequestInput)(nil),         // 136: workflow.plugins.signal.v1.CustodyExportRequestInput
-	(*CustodyExportRequestOutput)(nil),        // 137: workflow.plugins.signal.v1.CustodyExportRequestOutput
-	(*AccountRefConfig)(nil),                  // 138: workflow.plugins.signal.v1.AccountRefConfig
-	(*ServiceContractCheckConfig)(nil),        // 139: workflow.plugins.signal.v1.ServiceContractCheckConfig
-	(*ServiceContractCheckInput)(nil),         // 140: workflow.plugins.signal.v1.ServiceContractCheckInput
-	(*ServiceContractCheckOutput)(nil),        // 141: workflow.plugins.signal.v1.ServiceContractCheckOutput
-	(*ServiceComplianceCheckConfig)(nil),      // 142: workflow.plugins.signal.v1.ServiceComplianceCheckConfig
-	(*ServiceComplianceCheckInput)(nil),       // 143: workflow.plugins.signal.v1.ServiceComplianceCheckInput
-	(*ServiceComplianceCheckOutput)(nil),      // 144: workflow.plugins.signal.v1.ServiceComplianceCheckOutput
-	(*ServicePolicyCheckConfig)(nil),          // 145: workflow.plugins.signal.v1.ServicePolicyCheckConfig
-	(*ServicePolicyCheckInput)(nil),           // 146: workflow.plugins.signal.v1.ServicePolicyCheckInput
-	(*ServicePolicyCheckOutput)(nil),          // 147: workflow.plugins.signal.v1.ServicePolicyCheckOutput
-	(*ServiceApprovalValidateConfig)(nil),     // 148: workflow.plugins.signal.v1.ServiceApprovalValidateConfig
-	(*ServiceApprovalValidateInput)(nil),      // 149: workflow.plugins.signal.v1.ServiceApprovalValidateInput
-	(*ServiceApprovalValidateOutput)(nil),     // 150: workflow.plugins.signal.v1.ServiceApprovalValidateOutput
-	(*ServiceLiveSubmitConfig)(nil),           // 151: workflow.plugins.signal.v1.ServiceLiveSubmitConfig
-	(*ServiceLiveSubmitInput)(nil),            // 152: workflow.plugins.signal.v1.ServiceLiveSubmitInput
-	(*ServiceSubmitOutput)(nil),               // 153: workflow.plugins.signal.v1.ServiceSubmitOutput
-	(*LinkedDeviceCeremony)(nil),              // 154: workflow.plugins.signal.v1.LinkedDeviceCeremony
-	(*ServiceOperationEnvelope)(nil),          // 155: workflow.plugins.signal.v1.ServiceOperationEnvelope
-	(*ServiceOperationPrepareOutput)(nil),     // 156: workflow.plugins.signal.v1.ServiceOperationPrepareOutput
-	(*ServiceRegisterPrepareConfig)(nil),      // 157: workflow.plugins.signal.v1.ServiceRegisterPrepareConfig
-	(*ServiceRegisterPrepareInput)(nil),       // 158: workflow.plugins.signal.v1.ServiceRegisterPrepareInput
-	(*ServiceLinkPrepareConfig)(nil),          // 159: workflow.plugins.signal.v1.ServiceLinkPrepareConfig
-	(*ServiceLinkPrepareInput)(nil),           // 160: workflow.plugins.signal.v1.ServiceLinkPrepareInput
-	(*ServiceSendPrepareConfig)(nil),          // 161: workflow.plugins.signal.v1.ServiceSendPrepareConfig
-	(*ServiceSendPrepareInput)(nil),           // 162: workflow.plugins.signal.v1.ServiceSendPrepareInput
-	(*ServiceReceiveAdmitConfig)(nil),         // 163: workflow.plugins.signal.v1.ServiceReceiveAdmitConfig
-	(*ServiceReceiveAdmitInput)(nil),          // 164: workflow.plugins.signal.v1.ServiceReceiveAdmitInput
-	(*ServiceChallengeRespondConfig)(nil),     // 165: workflow.plugins.signal.v1.ServiceChallengeRespondConfig
-	(*ServiceChallengeRespondInput)(nil),      // 166: workflow.plugins.signal.v1.ServiceChallengeRespondInput
-	(*UsernameProofPrepareConfig)(nil),        // 167: workflow.plugins.signal.v1.UsernameProofPrepareConfig
-	(*UsernameProofPrepareInput)(nil),         // 168: workflow.plugins.signal.v1.UsernameProofPrepareInput
-	(*BackupManifestVerifyConfig)(nil),        // 169: workflow.plugins.signal.v1.BackupManifestVerifyConfig
-	(*BackupManifestVerifyInput)(nil),         // 170: workflow.plugins.signal.v1.BackupManifestVerifyInput
-	(*BackupAuthPrepareConfig)(nil),           // 171: workflow.plugins.signal.v1.BackupAuthPrepareConfig
-	(*BackupAuthPrepareInput)(nil),            // 172: workflow.plugins.signal.v1.BackupAuthPrepareInput
-	(*ServiceTestRegisterConfig)(nil),         // 173: workflow.plugins.signal.v1.ServiceTestRegisterConfig
-	(*ServiceTestRegisterInput)(nil),          // 174: workflow.plugins.signal.v1.ServiceTestRegisterInput
-	(*ServiceTestLinkDeviceConfig)(nil),       // 175: workflow.plugins.signal.v1.ServiceTestLinkDeviceConfig
-	(*ServiceTestLinkDeviceInput)(nil),        // 176: workflow.plugins.signal.v1.ServiceTestLinkDeviceInput
-	(*ServiceTestSendConfig)(nil),             // 177: workflow.plugins.signal.v1.ServiceTestSendConfig
-	(*ServiceTestSendInput)(nil),              // 178: workflow.plugins.signal.v1.ServiceTestSendInput
-	(*ServiceTestReceiveConfig)(nil),          // 179: workflow.plugins.signal.v1.ServiceTestReceiveConfig
-	(*ServiceTestReceiveInput)(nil),           // 180: workflow.plugins.signal.v1.ServiceTestReceiveInput
-	(*ServiceTestUsernameReserveConfig)(nil),  // 181: workflow.plugins.signal.v1.ServiceTestUsernameReserveConfig
-	(*ServiceTestUsernameReserveInput)(nil),   // 182: workflow.plugins.signal.v1.ServiceTestUsernameReserveInput
-	(*ServiceTestBackupUploadConfig)(nil),     // 183: workflow.plugins.signal.v1.ServiceTestBackupUploadConfig
-	(*ServiceTestBackupUploadInput)(nil),      // 184: workflow.plugins.signal.v1.ServiceTestBackupUploadInput
-	(*ServiceTestBackupDownloadConfig)(nil),   // 185: workflow.plugins.signal.v1.ServiceTestBackupDownloadConfig
-	(*ServiceTestBackupDownloadInput)(nil),    // 186: workflow.plugins.signal.v1.ServiceTestBackupDownloadInput
-	(*ServiceTestOutput)(nil),                 // 187: workflow.plugins.signal.v1.ServiceTestOutput
-	(*ServiceEnvelopeTriggerConfig)(nil),      // 188: workflow.plugins.signal.v1.ServiceEnvelopeTriggerConfig
-	nil,                                       // 189: workflow.plugins.signal.v1.ServiceSubmitOutput.SecretRefsEntry
-	nil,                                       // 190: workflow.plugins.signal.v1.ServiceTestOutput.SecretRefsEntry
+	(*EnvelopeStatusConfig)(nil),              // 64: workflow.plugins.signal.v1.EnvelopeStatusConfig
+	(*EnvelopeStatusInput)(nil),               // 65: workflow.plugins.signal.v1.EnvelopeStatusInput
+	(*EnvelopeStatusItem)(nil),                // 66: workflow.plugins.signal.v1.EnvelopeStatusItem
+	(*EnvelopeStatusOutput)(nil),              // 67: workflow.plugins.signal.v1.EnvelopeStatusOutput
+	(*OutboxEnqueueConfig)(nil),               // 68: workflow.plugins.signal.v1.OutboxEnqueueConfig
+	(*OutboxEnqueueInput)(nil),                // 69: workflow.plugins.signal.v1.OutboxEnqueueInput
+	(*OutboxEnqueueOutput)(nil),               // 70: workflow.plugins.signal.v1.OutboxEnqueueOutput
+	(*OutboxClaimConfig)(nil),                 // 71: workflow.plugins.signal.v1.OutboxClaimConfig
+	(*OutboxClaimInput)(nil),                  // 72: workflow.plugins.signal.v1.OutboxClaimInput
+	(*OutboxClaimOutput)(nil),                 // 73: workflow.plugins.signal.v1.OutboxClaimOutput
+	(*SignalTransportEnvelope)(nil),           // 74: workflow.plugins.signal.v1.SignalTransportEnvelope
+	(*OutboxHandoffConfig)(nil),               // 75: workflow.plugins.signal.v1.OutboxHandoffConfig
+	(*OutboxHandoffInput)(nil),                // 76: workflow.plugins.signal.v1.OutboxHandoffInput
+	(*OutboxHandoffOutput)(nil),               // 77: workflow.plugins.signal.v1.OutboxHandoffOutput
+	(*TransportAdmitConfig)(nil),              // 78: workflow.plugins.signal.v1.TransportAdmitConfig
+	(*TransportAdmitInput)(nil),               // 79: workflow.plugins.signal.v1.TransportAdmitInput
+	(*TransportAdmitOutput)(nil),              // 80: workflow.plugins.signal.v1.TransportAdmitOutput
+	(*OutboxAckConfig)(nil),                   // 81: workflow.plugins.signal.v1.OutboxAckConfig
+	(*OutboxAckInput)(nil),                    // 82: workflow.plugins.signal.v1.OutboxAckInput
+	(*OutboxAckOutput)(nil),                   // 83: workflow.plugins.signal.v1.OutboxAckOutput
+	(*OutboxReleaseConfig)(nil),               // 84: workflow.plugins.signal.v1.OutboxReleaseConfig
+	(*OutboxReleaseInput)(nil),                // 85: workflow.plugins.signal.v1.OutboxReleaseInput
+	(*OutboxReleaseOutput)(nil),               // 86: workflow.plugins.signal.v1.OutboxReleaseOutput
+	(*OutboxDeadLetterConfig)(nil),            // 87: workflow.plugins.signal.v1.OutboxDeadLetterConfig
+	(*OutboxDeadLetterInput)(nil),             // 88: workflow.plugins.signal.v1.OutboxDeadLetterInput
+	(*OutboxDeadLetterOutput)(nil),            // 89: workflow.plugins.signal.v1.OutboxDeadLetterOutput
+	(*InboxReceiveConfig)(nil),                // 90: workflow.plugins.signal.v1.InboxReceiveConfig
+	(*InboxReceiveInput)(nil),                 // 91: workflow.plugins.signal.v1.InboxReceiveInput
+	(*InboxReceiveOutput)(nil),                // 92: workflow.plugins.signal.v1.InboxReceiveOutput
+	(*InboxDecryptConfig)(nil),                // 93: workflow.plugins.signal.v1.InboxDecryptConfig
+	(*InboxDecryptInput)(nil),                 // 94: workflow.plugins.signal.v1.InboxDecryptInput
+	(*InboxDecryptOutput)(nil),                // 95: workflow.plugins.signal.v1.InboxDecryptOutput
+	(*BlobCiphertext)(nil),                    // 96: workflow.plugins.signal.v1.BlobCiphertext
+	(*BlobEncryptConfig)(nil),                 // 97: workflow.plugins.signal.v1.BlobEncryptConfig
+	(*BlobEncryptInput)(nil),                  // 98: workflow.plugins.signal.v1.BlobEncryptInput
+	(*BlobEncryptOutput)(nil),                 // 99: workflow.plugins.signal.v1.BlobEncryptOutput
+	(*BlobDecryptConfig)(nil),                 // 100: workflow.plugins.signal.v1.BlobDecryptConfig
+	(*BlobDecryptInput)(nil),                  // 101: workflow.plugins.signal.v1.BlobDecryptInput
+	(*BlobDecryptOutput)(nil),                 // 102: workflow.plugins.signal.v1.BlobDecryptOutput
+	(*AccountKeysConfig)(nil),                 // 103: workflow.plugins.signal.v1.AccountKeysConfig
+	(*AccountKeysInput)(nil),                  // 104: workflow.plugins.signal.v1.AccountKeysInput
+	(*AccountKeysOutput)(nil),                 // 105: workflow.plugins.signal.v1.AccountKeysOutput
+	(*UsernameLinkCreateConfig)(nil),          // 106: workflow.plugins.signal.v1.UsernameLinkCreateConfig
+	(*UsernameLinkCreateInput)(nil),           // 107: workflow.plugins.signal.v1.UsernameLinkCreateInput
+	(*UsernameLinkCreateOutput)(nil),          // 108: workflow.plugins.signal.v1.UsernameLinkCreateOutput
+	(*UsernameLinkDecryptConfig)(nil),         // 109: workflow.plugins.signal.v1.UsernameLinkDecryptConfig
+	(*UsernameLinkDecryptInput)(nil),          // 110: workflow.plugins.signal.v1.UsernameLinkDecryptInput
+	(*UsernameLinkDecryptOutput)(nil),         // 111: workflow.plugins.signal.v1.UsernameLinkDecryptOutput
+	(*UsernameCandidateArtifact)(nil),         // 112: workflow.plugins.signal.v1.UsernameCandidateArtifact
+	(*UsernameArtifactPrepareConfig)(nil),     // 113: workflow.plugins.signal.v1.UsernameArtifactPrepareConfig
+	(*UsernameArtifactPrepareInput)(nil),      // 114: workflow.plugins.signal.v1.UsernameArtifactPrepareInput
+	(*UsernameArtifactPrepareOutput)(nil),     // 115: workflow.plugins.signal.v1.UsernameArtifactPrepareOutput
+	(*OfficialServiceBoundaryConfig)(nil),     // 116: workflow.plugins.signal.v1.OfficialServiceBoundaryConfig
+	(*ServiceTransportConfig)(nil),            // 117: workflow.plugins.signal.v1.ServiceTransportConfig
+	(*LivePolicyConfig)(nil),                  // 118: workflow.plugins.signal.v1.LivePolicyConfig
+	(*ApprovalPackage)(nil),                   // 119: workflow.plugins.signal.v1.ApprovalPackage
+	(*KeyCustodyConfig)(nil),                  // 120: workflow.plugins.signal.v1.KeyCustodyConfig
+	(*PersistentCustodyConfig)(nil),           // 121: workflow.plugins.signal.v1.PersistentCustodyConfig
+	(*CustodyStoreConfig)(nil),                // 122: workflow.plugins.signal.v1.CustodyStoreConfig
+	(*CustodyMetadata)(nil),                   // 123: workflow.plugins.signal.v1.CustodyMetadata
+	(*CustodyCreateConfig)(nil),               // 124: workflow.plugins.signal.v1.CustodyCreateConfig
+	(*CustodyCreateInput)(nil),                // 125: workflow.plugins.signal.v1.CustodyCreateInput
+	(*CustodyCreateOutput)(nil),               // 126: workflow.plugins.signal.v1.CustodyCreateOutput
+	(*CustodyRotateConfig)(nil),               // 127: workflow.plugins.signal.v1.CustodyRotateConfig
+	(*CustodyRotateInput)(nil),                // 128: workflow.plugins.signal.v1.CustodyRotateInput
+	(*CustodyRotateOutput)(nil),               // 129: workflow.plugins.signal.v1.CustodyRotateOutput
+	(*CustodyRestoreConfig)(nil),              // 130: workflow.plugins.signal.v1.CustodyRestoreConfig
+	(*CustodyRestoreInput)(nil),               // 131: workflow.plugins.signal.v1.CustodyRestoreInput
+	(*CustodyRestoreOutput)(nil),              // 132: workflow.plugins.signal.v1.CustodyRestoreOutput
+	(*CustodyRevokeConfig)(nil),               // 133: workflow.plugins.signal.v1.CustodyRevokeConfig
+	(*CustodyRevokeInput)(nil),                // 134: workflow.plugins.signal.v1.CustodyRevokeInput
+	(*CustodyRevokeOutput)(nil),               // 135: workflow.plugins.signal.v1.CustodyRevokeOutput
+	(*CustodyInspectConfig)(nil),              // 136: workflow.plugins.signal.v1.CustodyInspectConfig
+	(*CustodyInspectInput)(nil),               // 137: workflow.plugins.signal.v1.CustodyInspectInput
+	(*CustodyInspectOutput)(nil),              // 138: workflow.plugins.signal.v1.CustodyInspectOutput
+	(*CustodyAttestConfig)(nil),               // 139: workflow.plugins.signal.v1.CustodyAttestConfig
+	(*CustodyAttestInput)(nil),                // 140: workflow.plugins.signal.v1.CustodyAttestInput
+	(*CustodyAttestOutput)(nil),               // 141: workflow.plugins.signal.v1.CustodyAttestOutput
+	(*CustodyExportRequestConfig)(nil),        // 142: workflow.plugins.signal.v1.CustodyExportRequestConfig
+	(*CustodyExportRequestInput)(nil),         // 143: workflow.plugins.signal.v1.CustodyExportRequestInput
+	(*CustodyExportRequestOutput)(nil),        // 144: workflow.plugins.signal.v1.CustodyExportRequestOutput
+	(*AccountRefConfig)(nil),                  // 145: workflow.plugins.signal.v1.AccountRefConfig
+	(*ServiceContractCheckConfig)(nil),        // 146: workflow.plugins.signal.v1.ServiceContractCheckConfig
+	(*ServiceContractCheckInput)(nil),         // 147: workflow.plugins.signal.v1.ServiceContractCheckInput
+	(*ServiceContractCheckOutput)(nil),        // 148: workflow.plugins.signal.v1.ServiceContractCheckOutput
+	(*ServiceComplianceCheckConfig)(nil),      // 149: workflow.plugins.signal.v1.ServiceComplianceCheckConfig
+	(*ServiceComplianceCheckInput)(nil),       // 150: workflow.plugins.signal.v1.ServiceComplianceCheckInput
+	(*ServiceComplianceCheckOutput)(nil),      // 151: workflow.plugins.signal.v1.ServiceComplianceCheckOutput
+	(*ServicePolicyCheckConfig)(nil),          // 152: workflow.plugins.signal.v1.ServicePolicyCheckConfig
+	(*ServicePolicyCheckInput)(nil),           // 153: workflow.plugins.signal.v1.ServicePolicyCheckInput
+	(*ServicePolicyCheckOutput)(nil),          // 154: workflow.plugins.signal.v1.ServicePolicyCheckOutput
+	(*ServiceApprovalValidateConfig)(nil),     // 155: workflow.plugins.signal.v1.ServiceApprovalValidateConfig
+	(*ServiceApprovalValidateInput)(nil),      // 156: workflow.plugins.signal.v1.ServiceApprovalValidateInput
+	(*ServiceApprovalValidateOutput)(nil),     // 157: workflow.plugins.signal.v1.ServiceApprovalValidateOutput
+	(*ServiceLiveSubmitConfig)(nil),           // 158: workflow.plugins.signal.v1.ServiceLiveSubmitConfig
+	(*ServiceLiveSubmitInput)(nil),            // 159: workflow.plugins.signal.v1.ServiceLiveSubmitInput
+	(*ServiceSubmitOutput)(nil),               // 160: workflow.plugins.signal.v1.ServiceSubmitOutput
+	(*LinkedDeviceCeremony)(nil),              // 161: workflow.plugins.signal.v1.LinkedDeviceCeremony
+	(*ServiceOperationEnvelope)(nil),          // 162: workflow.plugins.signal.v1.ServiceOperationEnvelope
+	(*ServiceOperationPrepareOutput)(nil),     // 163: workflow.plugins.signal.v1.ServiceOperationPrepareOutput
+	(*ServiceRegisterPrepareConfig)(nil),      // 164: workflow.plugins.signal.v1.ServiceRegisterPrepareConfig
+	(*ServiceRegisterPrepareInput)(nil),       // 165: workflow.plugins.signal.v1.ServiceRegisterPrepareInput
+	(*ServiceLinkPrepareConfig)(nil),          // 166: workflow.plugins.signal.v1.ServiceLinkPrepareConfig
+	(*ServiceLinkPrepareInput)(nil),           // 167: workflow.plugins.signal.v1.ServiceLinkPrepareInput
+	(*ServiceSendPrepareConfig)(nil),          // 168: workflow.plugins.signal.v1.ServiceSendPrepareConfig
+	(*ServiceSendPrepareInput)(nil),           // 169: workflow.plugins.signal.v1.ServiceSendPrepareInput
+	(*ServiceReceiveAdmitConfig)(nil),         // 170: workflow.plugins.signal.v1.ServiceReceiveAdmitConfig
+	(*ServiceReceiveAdmitInput)(nil),          // 171: workflow.plugins.signal.v1.ServiceReceiveAdmitInput
+	(*ServiceChallengeRespondConfig)(nil),     // 172: workflow.plugins.signal.v1.ServiceChallengeRespondConfig
+	(*ServiceChallengeRespondInput)(nil),      // 173: workflow.plugins.signal.v1.ServiceChallengeRespondInput
+	(*UsernameProofPrepareConfig)(nil),        // 174: workflow.plugins.signal.v1.UsernameProofPrepareConfig
+	(*UsernameProofPrepareInput)(nil),         // 175: workflow.plugins.signal.v1.UsernameProofPrepareInput
+	(*BackupManifestVerifyConfig)(nil),        // 176: workflow.plugins.signal.v1.BackupManifestVerifyConfig
+	(*BackupManifestVerifyInput)(nil),         // 177: workflow.plugins.signal.v1.BackupManifestVerifyInput
+	(*BackupAuthPrepareConfig)(nil),           // 178: workflow.plugins.signal.v1.BackupAuthPrepareConfig
+	(*BackupAuthPrepareInput)(nil),            // 179: workflow.plugins.signal.v1.BackupAuthPrepareInput
+	(*ServiceTestRegisterConfig)(nil),         // 180: workflow.plugins.signal.v1.ServiceTestRegisterConfig
+	(*ServiceTestRegisterInput)(nil),          // 181: workflow.plugins.signal.v1.ServiceTestRegisterInput
+	(*ServiceTestLinkDeviceConfig)(nil),       // 182: workflow.plugins.signal.v1.ServiceTestLinkDeviceConfig
+	(*ServiceTestLinkDeviceInput)(nil),        // 183: workflow.plugins.signal.v1.ServiceTestLinkDeviceInput
+	(*ServiceTestSendConfig)(nil),             // 184: workflow.plugins.signal.v1.ServiceTestSendConfig
+	(*ServiceTestSendInput)(nil),              // 185: workflow.plugins.signal.v1.ServiceTestSendInput
+	(*ServiceTestReceiveConfig)(nil),          // 186: workflow.plugins.signal.v1.ServiceTestReceiveConfig
+	(*ServiceTestReceiveInput)(nil),           // 187: workflow.plugins.signal.v1.ServiceTestReceiveInput
+	(*ServiceTestUsernameReserveConfig)(nil),  // 188: workflow.plugins.signal.v1.ServiceTestUsernameReserveConfig
+	(*ServiceTestUsernameReserveInput)(nil),   // 189: workflow.plugins.signal.v1.ServiceTestUsernameReserveInput
+	(*ServiceTestBackupUploadConfig)(nil),     // 190: workflow.plugins.signal.v1.ServiceTestBackupUploadConfig
+	(*ServiceTestBackupUploadInput)(nil),      // 191: workflow.plugins.signal.v1.ServiceTestBackupUploadInput
+	(*ServiceTestBackupDownloadConfig)(nil),   // 192: workflow.plugins.signal.v1.ServiceTestBackupDownloadConfig
+	(*ServiceTestBackupDownloadInput)(nil),    // 193: workflow.plugins.signal.v1.ServiceTestBackupDownloadInput
+	(*ServiceTestOutput)(nil),                 // 194: workflow.plugins.signal.v1.ServiceTestOutput
+	(*ServiceEnvelopeTriggerConfig)(nil),      // 195: workflow.plugins.signal.v1.ServiceEnvelopeTriggerConfig
+	nil,                                       // 196: workflow.plugins.signal.v1.ServiceSubmitOutput.SecretRefsEntry
+	nil,                                       // 197: workflow.plugins.signal.v1.ServiceTestOutput.SecretRefsEntry
 }
 var file_internal_contracts_signal_proto_depIdxs = []int32{
 	18,  // 0: workflow.plugins.signal.v1.SignalTrustHistoryOutput.events:type_name -> workflow.plugins.signal.v1.SignalTrustHistoryEvent
@@ -17041,49 +17849,51 @@ var file_internal_contracts_signal_proto_depIdxs = []int32{
 	57,  // 16: workflow.plugins.signal.v1.SenderSealFanoutOutput.messages:type_name -> workflow.plugins.signal.v1.SenderSealFanoutMessage
 	50,  // 17: workflow.plugins.signal.v1.SenderUnsealInput.sealed_message:type_name -> workflow.plugins.signal.v1.SealedSenderMessage
 	42,  // 18: workflow.plugins.signal.v1.SenderUnsealOutput.envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
-	42,  // 19: workflow.plugins.signal.v1.OutboxEnqueueInput.envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
-	63,  // 20: workflow.plugins.signal.v1.OutboxEnqueueOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
-	42,  // 21: workflow.plugins.signal.v1.OutboxClaimOutput.envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
-	63,  // 22: workflow.plugins.signal.v1.OutboxClaimOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
-	42,  // 23: workflow.plugins.signal.v1.SignalTransportEnvelope.envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
-	70,  // 24: workflow.plugins.signal.v1.OutboxHandoffOutput.transport_envelope:type_name -> workflow.plugins.signal.v1.SignalTransportEnvelope
-	63,  // 25: workflow.plugins.signal.v1.OutboxHandoffOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
-	70,  // 26: workflow.plugins.signal.v1.TransportAdmitInput.transport_envelope:type_name -> workflow.plugins.signal.v1.SignalTransportEnvelope
-	63,  // 27: workflow.plugins.signal.v1.TransportAdmitOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
-	63,  // 28: workflow.plugins.signal.v1.OutboxAckOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
-	63,  // 29: workflow.plugins.signal.v1.OutboxReleaseOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
-	42,  // 30: workflow.plugins.signal.v1.InboxReceiveInput.envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
-	63,  // 31: workflow.plugins.signal.v1.InboxReceiveOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
-	63,  // 32: workflow.plugins.signal.v1.InboxDecryptOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
-	30,  // 33: workflow.plugins.signal.v1.BlobEncryptInput.remote_bundle:type_name -> workflow.plugins.signal.v1.PreKeyBundle
-	89,  // 34: workflow.plugins.signal.v1.BlobEncryptOutput.blob:type_name -> workflow.plugins.signal.v1.BlobCiphertext
-	42,  // 35: workflow.plugins.signal.v1.BlobEncryptOutput.manifest_envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
-	42,  // 36: workflow.plugins.signal.v1.BlobDecryptInput.manifest_envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
-	89,  // 37: workflow.plugins.signal.v1.BlobDecryptInput.blob:type_name -> workflow.plugins.signal.v1.BlobCiphertext
-	105, // 38: workflow.plugins.signal.v1.UsernameArtifactPrepareOutput.candidates:type_name -> workflow.plugins.signal.v1.UsernameCandidateArtifact
-	112, // 39: workflow.plugins.signal.v1.ServiceTransportConfig.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
-	112, // 40: workflow.plugins.signal.v1.LivePolicyConfig.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
-	116, // 41: workflow.plugins.signal.v1.CustodyCreateOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
-	116, // 42: workflow.plugins.signal.v1.CustodyRotateOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
-	116, // 43: workflow.plugins.signal.v1.CustodyRestoreOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
-	116, // 44: workflow.plugins.signal.v1.CustodyRevokeOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
-	116, // 45: workflow.plugins.signal.v1.CustodyInspectOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
-	116, // 46: workflow.plugins.signal.v1.CustodyAttestOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
-	116, // 47: workflow.plugins.signal.v1.CustodyExportRequestOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
-	112, // 48: workflow.plugins.signal.v1.ServiceApprovalValidateConfig.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
-	112, // 49: workflow.plugins.signal.v1.ServiceApprovalValidateInput.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
-	112, // 50: workflow.plugins.signal.v1.ServiceLiveSubmitConfig.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
-	112, // 51: workflow.plugins.signal.v1.ServiceLiveSubmitInput.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
-	189, // 52: workflow.plugins.signal.v1.ServiceSubmitOutput.secret_refs:type_name -> workflow.plugins.signal.v1.ServiceSubmitOutput.SecretRefsEntry
-	154, // 53: workflow.plugins.signal.v1.ServiceOperationEnvelope.linked_device:type_name -> workflow.plugins.signal.v1.LinkedDeviceCeremony
-	155, // 54: workflow.plugins.signal.v1.ServiceOperationPrepareOutput.envelope:type_name -> workflow.plugins.signal.v1.ServiceOperationEnvelope
-	154, // 55: workflow.plugins.signal.v1.ServiceLinkPrepareInput.linked_device:type_name -> workflow.plugins.signal.v1.LinkedDeviceCeremony
-	190, // 56: workflow.plugins.signal.v1.ServiceTestOutput.secret_refs:type_name -> workflow.plugins.signal.v1.ServiceTestOutput.SecretRefsEntry
-	57,  // [57:57] is the sub-list for method output_type
-	57,  // [57:57] is the sub-list for method input_type
-	57,  // [57:57] is the sub-list for extension type_name
-	57,  // [57:57] is the sub-list for extension extendee
-	0,   // [0:57] is the sub-list for field type_name
+	66,  // 19: workflow.plugins.signal.v1.EnvelopeStatusOutput.items:type_name -> workflow.plugins.signal.v1.EnvelopeStatusItem
+	42,  // 20: workflow.plugins.signal.v1.OutboxEnqueueInput.envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
+	63,  // 21: workflow.plugins.signal.v1.OutboxEnqueueOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
+	42,  // 22: workflow.plugins.signal.v1.OutboxClaimOutput.envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
+	63,  // 23: workflow.plugins.signal.v1.OutboxClaimOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
+	42,  // 24: workflow.plugins.signal.v1.SignalTransportEnvelope.envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
+	74,  // 25: workflow.plugins.signal.v1.OutboxHandoffOutput.transport_envelope:type_name -> workflow.plugins.signal.v1.SignalTransportEnvelope
+	63,  // 26: workflow.plugins.signal.v1.OutboxHandoffOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
+	74,  // 27: workflow.plugins.signal.v1.TransportAdmitInput.transport_envelope:type_name -> workflow.plugins.signal.v1.SignalTransportEnvelope
+	63,  // 28: workflow.plugins.signal.v1.TransportAdmitOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
+	63,  // 29: workflow.plugins.signal.v1.OutboxAckOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
+	63,  // 30: workflow.plugins.signal.v1.OutboxReleaseOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
+	63,  // 31: workflow.plugins.signal.v1.OutboxDeadLetterOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
+	42,  // 32: workflow.plugins.signal.v1.InboxReceiveInput.envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
+	63,  // 33: workflow.plugins.signal.v1.InboxReceiveOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
+	63,  // 34: workflow.plugins.signal.v1.InboxDecryptOutput.metadata:type_name -> workflow.plugins.signal.v1.EnvelopeQueueMetadata
+	30,  // 35: workflow.plugins.signal.v1.BlobEncryptInput.remote_bundle:type_name -> workflow.plugins.signal.v1.PreKeyBundle
+	96,  // 36: workflow.plugins.signal.v1.BlobEncryptOutput.blob:type_name -> workflow.plugins.signal.v1.BlobCiphertext
+	42,  // 37: workflow.plugins.signal.v1.BlobEncryptOutput.manifest_envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
+	42,  // 38: workflow.plugins.signal.v1.BlobDecryptInput.manifest_envelope:type_name -> workflow.plugins.signal.v1.SignalEnvelope
+	96,  // 39: workflow.plugins.signal.v1.BlobDecryptInput.blob:type_name -> workflow.plugins.signal.v1.BlobCiphertext
+	112, // 40: workflow.plugins.signal.v1.UsernameArtifactPrepareOutput.candidates:type_name -> workflow.plugins.signal.v1.UsernameCandidateArtifact
+	119, // 41: workflow.plugins.signal.v1.ServiceTransportConfig.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
+	119, // 42: workflow.plugins.signal.v1.LivePolicyConfig.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
+	123, // 43: workflow.plugins.signal.v1.CustodyCreateOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
+	123, // 44: workflow.plugins.signal.v1.CustodyRotateOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
+	123, // 45: workflow.plugins.signal.v1.CustodyRestoreOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
+	123, // 46: workflow.plugins.signal.v1.CustodyRevokeOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
+	123, // 47: workflow.plugins.signal.v1.CustodyInspectOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
+	123, // 48: workflow.plugins.signal.v1.CustodyAttestOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
+	123, // 49: workflow.plugins.signal.v1.CustodyExportRequestOutput.metadata:type_name -> workflow.plugins.signal.v1.CustodyMetadata
+	119, // 50: workflow.plugins.signal.v1.ServiceApprovalValidateConfig.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
+	119, // 51: workflow.plugins.signal.v1.ServiceApprovalValidateInput.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
+	119, // 52: workflow.plugins.signal.v1.ServiceLiveSubmitConfig.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
+	119, // 53: workflow.plugins.signal.v1.ServiceLiveSubmitInput.approval:type_name -> workflow.plugins.signal.v1.ApprovalPackage
+	196, // 54: workflow.plugins.signal.v1.ServiceSubmitOutput.secret_refs:type_name -> workflow.plugins.signal.v1.ServiceSubmitOutput.SecretRefsEntry
+	161, // 55: workflow.plugins.signal.v1.ServiceOperationEnvelope.linked_device:type_name -> workflow.plugins.signal.v1.LinkedDeviceCeremony
+	162, // 56: workflow.plugins.signal.v1.ServiceOperationPrepareOutput.envelope:type_name -> workflow.plugins.signal.v1.ServiceOperationEnvelope
+	161, // 57: workflow.plugins.signal.v1.ServiceLinkPrepareInput.linked_device:type_name -> workflow.plugins.signal.v1.LinkedDeviceCeremony
+	197, // 58: workflow.plugins.signal.v1.ServiceTestOutput.secret_refs:type_name -> workflow.plugins.signal.v1.ServiceTestOutput.SecretRefsEntry
+	59,  // [59:59] is the sub-list for method output_type
+	59,  // [59:59] is the sub-list for method input_type
+	59,  // [59:59] is the sub-list for extension type_name
+	59,  // [59:59] is the sub-list for extension extendee
+	0,   // [0:59] is the sub-list for field type_name
 }
 
 func init() { file_internal_contracts_signal_proto_init() }
@@ -17097,7 +17907,7 @@ func file_internal_contracts_signal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_contracts_signal_proto_rawDesc), len(file_internal_contracts_signal_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   191,
+			NumMessages:   198,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

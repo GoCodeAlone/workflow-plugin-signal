@@ -1352,6 +1352,7 @@ func enqueueEnvelopeForLifecycleTest(t *testing.T, storeRef, idempotencyKey, cip
 			RecipientRef:   "principal://recipient",
 			CustodyRef:     "custody://sender/device-1",
 			AuthzRef:       "authz://send/1",
+			MessageRef:     "message://" + idempotencyKey,
 			IdempotencyKey: idempotencyKey,
 		},
 	})
