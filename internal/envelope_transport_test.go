@@ -409,6 +409,201 @@ func TestSignalTransportReceiptVerifyRejectsTamperStaleWrongSecretAndReplay(t *t
 	}
 }
 
+func TestSignalTransportBatchLifecycleIsAllOrNothingAndCompletesBothQueues(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	t.Setenv("SIGNAL_TRANSPORT_TEST_HMAC", "test-hmac-secret")
+	registerEnvelopeStoreForTransportTest(t)
+	first := enqueueEnvelopeForLifecycleTest(t, "envelopes", "batch-transport-a", "ciphertext-a")
+	second := enqueueEnvelopeForLifecycleTest(t, "envelopes", "batch-transport-b", "ciphertext-b")
+
+	handoff, err := ExecuteSignalOutboxHandoffBatch(context.Background(), sdk.TypedStepRequest[*contracts.OutboxHandoffBatchConfig, *contracts.OutboxHandoffBatchInput]{
+		Config: &contracts.OutboxHandoffBatchConfig{
+			StoreRef:           "envelopes",
+			TransportRef:       "transport://scenario/http",
+			SubjectRef:         "subject://space/general",
+			IntegritySecretEnv: "SIGNAL_TRANSPORT_TEST_HMAC",
+			ProductionPolicy:   true,
+			MaxItems:           2,
+		},
+		Input: &contracts.OutboxHandoffBatchInput{
+			Items: []*contracts.OutboxHandoffBatchItem{
+				{EnvelopeRef: first.Output.GetEnvelopeRef(), ClaimantRef: "worker://batch", LeaseId: "batch-a", DeliveryId: "delivery://batch/a"},
+				{EnvelopeRef: second.Output.GetEnvelopeRef(), ClaimantRef: "worker://batch", LeaseId: "batch-b", DeliveryId: "delivery://batch/b"},
+			},
+			RequestedAtUnix: 1000,
+			ExpiresAtUnix:   2000,
+		},
+	})
+	if err != nil {
+		t.Fatalf("handoff batch: %v", err)
+	}
+	if handoff.Output.GetHandoffCount() != 2 || len(handoff.Output.GetItems()) != 2 {
+		t.Fatalf("handoff batch output = %+v", handoff.Output)
+	}
+
+	admit, err := ExecuteSignalTransportAdmitBatch(context.Background(), sdk.TypedStepRequest[*contracts.TransportAdmitBatchConfig, *contracts.TransportAdmitBatchInput]{
+		Config: &contracts.TransportAdmitBatchConfig{
+			StoreRef:             "envelopes",
+			ExpectedTransportRef: "transport://scenario/http",
+			ExpectedSubjectRef:   "subject://space/general",
+			ExpectedRecipientRef: "principal://recipient",
+			IntegritySecretEnv:   "SIGNAL_TRANSPORT_TEST_HMAC",
+			ProductionPolicy:     true,
+			MaxItems:             2,
+		},
+		Input: &contracts.TransportAdmitBatchInput{
+			Items: []*contracts.TransportAdmitBatchItem{
+				{TransportPayloadJson: handoff.Output.GetItems()[0].GetTransportPayloadJson(), IdempotencyKey: "admit-batch-a"},
+				{TransportPayloadJson: handoff.Output.GetItems()[1].GetTransportPayloadJson(), IdempotencyKey: "admit-batch-b"},
+			},
+			RequestedAtUnix: 1001,
+		},
+	})
+	if err != nil {
+		t.Fatalf("admit batch: %v", err)
+	}
+	if admit.Output.GetAdmittedCount() != 2 || len(admit.Output.GetItems()) != 2 {
+		t.Fatalf("admit batch output = %+v", admit.Output)
+	}
+
+	receipts := make([]*contracts.TransportReceiptVerifyBatchItem, 0, 2)
+	for i, item := range handoff.Output.GetItems() {
+		issued, err := ExecuteSignalTransportReceiptIssue(context.Background(), sdk.TypedStepRequest[*contracts.TransportReceiptIssueConfig, *contracts.TransportReceiptIssueInput]{
+			Config: &contracts.TransportReceiptIssueConfig{
+				IntegritySecretEnv: "SIGNAL_TRANSPORT_TEST_HMAC",
+				ProductionPolicy:   true,
+				KeyIdRef:           "receipt-key://v1",
+			},
+			Input: &contracts.TransportReceiptIssueInput{
+				TransportPayloadJson: item.GetTransportPayloadJson(),
+				ReceivedEnvelopeRef:  admit.Output.GetItems()[i].GetEnvelopeRef(),
+				Status:               "received",
+				IssuedByRef:          "worker://signal/transport/recipient",
+				Nonce:                "receipt-batch-" + item.GetDeliveryRef(),
+				RequestedAtUnix:      1002,
+			},
+		})
+		if err != nil {
+			t.Fatalf("issue receipt %d: %v", i, err)
+		}
+		receipts = append(receipts, &contracts.TransportReceiptVerifyBatchItem{
+			ReceiptJson:          issued.Output.GetReceiptJson(),
+			TransportPayloadJson: item.GetTransportPayloadJson(),
+			ExpectedEnvelopeRef:  item.GetEnvelopeRef(),
+			ExpectedStatus:       "received",
+		})
+	}
+	verified, err := ExecuteSignalTransportReceiptVerifyBatch(context.Background(), sdk.TypedStepRequest[*contracts.TransportReceiptVerifyBatchConfig, *contracts.TransportReceiptVerifyBatchInput]{
+		Config: &contracts.TransportReceiptVerifyBatchConfig{
+			IntegritySecretEnv:   "SIGNAL_TRANSPORT_TEST_HMAC",
+			ProductionPolicy:     true,
+			MaxAgeSeconds:        60,
+			ExpectedTransportRef: "transport://scenario/http",
+			ExpectedSubjectRef:   "subject://space/general",
+			ExpectedRecipientRef: "principal://recipient",
+			ExpectedKeyIdRef:     "receipt-key://v1",
+			ReplayCacheRef:       "replay-cache://scenario/batch-receipts",
+			MaxItems:             2,
+		},
+		Input: &contracts.TransportReceiptVerifyBatchInput{
+			Items:           receipts,
+			RequestedAtUnix: 1003,
+		},
+	})
+	if err != nil {
+		t.Fatalf("verify receipt batch: %v", err)
+	}
+	if verified.Output.GetVerifiedCount() != 2 {
+		t.Fatalf("verify batch output = %+v", verified.Output)
+	}
+
+	acked, err := ExecuteSignalOutboxAckBatch(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckBatchConfig, *contracts.OutboxAckBatchInput]{
+		Config: &contracts.OutboxAckBatchConfig{StoreRef: "envelopes", MaxItems: 2},
+		Input: &contracts.OutboxAckBatchInput{
+			Items: []*contracts.OutboxAckBatchItem{
+				{EnvelopeRef: handoff.Output.GetItems()[0].GetEnvelopeRef(), LeaseRef: handoff.Output.GetItems()[0].GetLeaseRef(), AckedByRef: "worker://batch"},
+				{EnvelopeRef: handoff.Output.GetItems()[1].GetEnvelopeRef(), LeaseRef: handoff.Output.GetItems()[1].GetLeaseRef(), AckedByRef: "worker://batch"},
+			},
+			RequestedAtUnix: 1004,
+		},
+	})
+	if err != nil {
+		t.Fatalf("outbox ack batch: %v", err)
+	}
+	if acked.Output.GetAckedCount() != 2 {
+		t.Fatalf("ack batch output = %+v", acked.Output)
+	}
+
+	inboxClaim, err := ExecuteSignalInboxClaimBatch(context.Background(), sdk.TypedStepRequest[*contracts.InboxClaimBatchConfig, *contracts.InboxClaimBatchInput]{
+		Config: &contracts.InboxClaimBatchConfig{StoreRef: "envelopes", MaxItems: 2},
+		Input:  &contracts.InboxClaimBatchInput{ClaimantRef: "worker://recipient", LeaseId: "recipient-batch", Status: "received", Limit: 2, RequestedAtUnix: 1005},
+	})
+	if err != nil {
+		t.Fatalf("inbox claim batch: %v", err)
+	}
+	inboxAck, err := ExecuteSignalInboxAckBatch(context.Background(), sdk.TypedStepRequest[*contracts.InboxAckBatchConfig, *contracts.InboxAckBatchInput]{
+		Config: &contracts.InboxAckBatchConfig{StoreRef: "envelopes", MaxItems: 2},
+		Input: &contracts.InboxAckBatchInput{
+			Items: []*contracts.InboxAckBatchItem{
+				{EnvelopeRef: inboxClaim.Output.GetItems()[0].GetEnvelopeRef(), LeaseRef: inboxClaim.Output.GetItems()[0].GetLeaseRef(), AckedByRef: "worker://recipient"},
+				{EnvelopeRef: inboxClaim.Output.GetItems()[1].GetEnvelopeRef(), LeaseRef: inboxClaim.Output.GetItems()[1].GetLeaseRef(), AckedByRef: "worker://recipient"},
+			},
+			RequestedAtUnix: 1006,
+		},
+	})
+	if err != nil {
+		t.Fatalf("inbox ack batch: %v", err)
+	}
+	if inboxAck.Output.GetAckedCount() != 2 {
+		t.Fatalf("inbox ack batch output = %+v", inboxAck.Output)
+	}
+}
+
+func TestSignalTransportBatchRejectsDuplicatesTamperAndRollsBack(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	t.Setenv("SIGNAL_TRANSPORT_TEST_HMAC", "test-hmac-secret")
+	registerEnvelopeStoreForTransportTest(t)
+	first := enqueueEnvelopeForLifecycleTest(t, "envelopes", "batch-rollback-a", "ciphertext-a")
+	second := enqueueEnvelopeForLifecycleTest(t, "envelopes", "batch-rollback-b", "ciphertext-b")
+	if _, err := ExecuteSignalOutboxHandoffBatch(context.Background(), sdk.TypedStepRequest[*contracts.OutboxHandoffBatchConfig, *contracts.OutboxHandoffBatchInput]{
+		Config: &contracts.OutboxHandoffBatchConfig{StoreRef: "envelopes", TransportRef: "transport://scenario/http", SubjectRef: "subject://space/general", IntegritySecretEnv: "SIGNAL_TRANSPORT_TEST_HMAC", ProductionPolicy: true, MaxItems: 2},
+		Input: &contracts.OutboxHandoffBatchInput{
+			Items: []*contracts.OutboxHandoffBatchItem{
+				{EnvelopeRef: first.Output.GetEnvelopeRef(), ClaimantRef: "worker://batch", LeaseId: "dup-a", DeliveryId: "delivery://dup"},
+				{EnvelopeRef: second.Output.GetEnvelopeRef(), ClaimantRef: "worker://batch", LeaseId: "dup-b", DeliveryId: "delivery://dup"},
+			},
+			RequestedAtUnix: 1000,
+			ExpiresAtUnix:   2000,
+		},
+	}); err == nil {
+		t.Fatal("handoff batch accepted duplicate delivery refs")
+	}
+	if _, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input:  &contracts.OutboxClaimInput{EnvelopeRef: first.Output.GetEnvelopeRef(), ClaimantRef: "worker://after-failed-batch", LeaseId: "after-failed"},
+	}); err != nil {
+		t.Fatalf("failed duplicate handoff mutated first record: %v", err)
+	}
+
+	valid := handoffEnvelopeForTransportTest(t, "batch-admit-valid", 1000, 2000, "SIGNAL_TRANSPORT_TEST_HMAC", true)
+	tampered := mutateTransportPayloadForTest(t, valid.Output.GetTransportPayloadJson(), func(fields map[string]any) {
+		fields["subject_ref"] = "subject://tampered"
+	})
+	if _, err := ExecuteSignalTransportAdmitBatch(context.Background(), sdk.TypedStepRequest[*contracts.TransportAdmitBatchConfig, *contracts.TransportAdmitBatchInput]{
+		Config: &contracts.TransportAdmitBatchConfig{StoreRef: "envelopes", ExpectedTransportRef: "transport://scenario/http", ExpectedSubjectRef: "subject://space/general", ExpectedRecipientRef: "principal://recipient", IntegritySecretEnv: "SIGNAL_TRANSPORT_TEST_HMAC", ProductionPolicy: true, MaxItems: 2},
+		Input: &contracts.TransportAdmitBatchInput{
+			Items: []*contracts.TransportAdmitBatchItem{
+				{TransportPayloadJson: valid.Output.GetTransportPayloadJson(), IdempotencyKey: "admit-rollback-valid"},
+				{TransportPayloadJson: tampered, IdempotencyKey: "admit-rollback-bad"},
+			},
+			RequestedAtUnix: 1001,
+		},
+	}); err == nil {
+		t.Fatal("admit batch accepted tampered payload")
+	}
+	assertNoInboxRecordForTransportTest(t, valid.Output.GetEnvelopeRef())
+}
+
 func registerEnvelopeStoreForTransportTest(t *testing.T) {
 	t.Helper()
 	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{
