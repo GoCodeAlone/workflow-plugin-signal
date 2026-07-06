@@ -1,6 +1,6 @@
 {
   "name": "workflow-plugin-signal",
-  "version": "0.35.1",
+  "version": "0.36.0",
   "author": "GoCodeAlone",
   "description": "Signal protocol primitives for Workflow",
   "license": "MIT",
@@ -13,27 +13,27 @@
     {
       "os": "linux",
       "arch": "amd64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.35.1/workflow-plugin-signal-linux-amd64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.36.0/workflow-plugin-signal-linux-amd64.tar.gz"
     },
     {
       "os": "linux",
       "arch": "arm64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.35.1/workflow-plugin-signal-linux-arm64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.36.0/workflow-plugin-signal-linux-arm64.tar.gz"
     },
     {
       "os": "darwin",
       "arch": "amd64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.35.1/workflow-plugin-signal-darwin-amd64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.36.0/workflow-plugin-signal-darwin-amd64.tar.gz"
     },
     {
       "os": "darwin",
       "arch": "arm64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.35.1/workflow-plugin-signal-darwin-arm64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.36.0/workflow-plugin-signal-darwin-arm64.tar.gz"
     },
     {
       "os": "windows",
       "arch": "amd64",
-      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.35.1/workflow-plugin-signal-windows-amd64.tar.gz"
+      "url": "https://github.com/GoCodeAlone/workflow-plugin-signal/releases/download/v0.36.0/workflow-plugin-signal-windows-amd64.tar.gz"
     }
   ],
   "stepTypes": [
@@ -106,7 +106,23 @@
     "step.signal_blob_encrypt",
     "step.signal_blob_decrypt",
     "step.signal_public_prekey_publish",
-    "step.signal_public_prekey_resolve"
+    "step.signal_public_prekey_resolve",
+    "step.signal_outbox_claim_next",
+    "step.signal_outbox_claim_batch",
+    "step.signal_outbox_handoff_batch",
+    "step.signal_transport_admit_batch",
+    "step.signal_transport_receipt_verify_batch",
+    "step.signal_outbox_ack_batch",
+    "step.signal_outbox_release_batch",
+    "step.signal_inbox_claim_next",
+    "step.signal_inbox_claim_batch",
+    "step.signal_inbox_ack_batch",
+    "step.signal_inbox_release_batch",
+    "step.signal_inbox_dead_letter_batch",
+    "step.signal_device_publish",
+    "step.signal_device_list",
+    "step.signal_device_revoke",
+    "step.signal_device_fanout_prepare"
   ],
   "capabilities": {
     "configProvider": false,
@@ -122,7 +138,8 @@
       "signal.envelope_store",
       "signal.account_ref",
       "signal.public_prekey_directory",
-      "signal.trust_store"
+      "signal.trust_store",
+      "signal.device_directory"
     ],
     "stepTypes": [
       "step.signal_session_prepare",
@@ -194,7 +211,23 @@
       "step.signal_blob_encrypt",
       "step.signal_blob_decrypt",
       "step.signal_public_prekey_publish",
-      "step.signal_public_prekey_resolve"
+      "step.signal_public_prekey_resolve",
+      "step.signal_outbox_claim_next",
+      "step.signal_outbox_claim_batch",
+      "step.signal_outbox_handoff_batch",
+      "step.signal_transport_admit_batch",
+      "step.signal_transport_receipt_verify_batch",
+      "step.signal_outbox_ack_batch",
+      "step.signal_outbox_release_batch",
+      "step.signal_inbox_claim_next",
+      "step.signal_inbox_claim_batch",
+      "step.signal_inbox_ack_batch",
+      "step.signal_inbox_release_batch",
+      "step.signal_inbox_dead_letter_batch",
+      "step.signal_device_publish",
+      "step.signal_device_list",
+      "step.signal_device_revoke",
+      "step.signal_device_fanout_prepare"
     ],
     "triggerTypes": [
       "trigger.signal_envelope",

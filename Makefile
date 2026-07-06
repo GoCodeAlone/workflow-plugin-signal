@@ -1,4 +1,4 @@
-VERSION ?= 0.35.1
+VERSION ?= 0.36.0
 
 .PHONY: build test pipeline-test install-local generate-contracts clean
 
@@ -13,6 +13,7 @@ pipeline-test:
 
 generate-contracts:
 	protoc --go_out=. --go_opt=paths=source_relative internal/contracts/signal.proto
+	protoc --go_out=. --go_opt=paths=source_relative proto/signal.proto
 
 install-local: build
 	wfctl plugin install --local .

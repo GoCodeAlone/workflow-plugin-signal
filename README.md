@@ -26,6 +26,10 @@ make install-local
 - `step.signal_session_prepare` - create a public pre-key bundle for a local identity store.
 - `step.signal_public_prekey_publish` - publish a host-owned public pre-key bundle for an intake ref.
 - `step.signal_public_prekey_resolve` - resolve a public intake bundle by ref, with expiry and audience checks.
+- `step.signal_device_publish` - publish an app-managed account/device bundle into a Workflow-local device directory.
+- `step.signal_device_list` - list active or filtered app-managed devices without private key material.
+- `step.signal_device_revoke` - revoke an app-managed device with operator and reason refs.
+- `step.signal_device_fanout_prepare` - prepare active-device recipient refs and bundles for caller-side encrypted fanout.
 - `step.signal_encrypt` - encrypt plaintext into a Signal session envelope.
 - `step.signal_decrypt` - decrypt an inbound Signal session envelope after the configured principal gate passes.
 - `step.signal_sender_certificate_issue` - issue a local/app-managed sealed-sender certificate for a registered identity.
@@ -35,22 +39,34 @@ make install-local
 - `step.signal_outbox_enqueue` - queue a ciphertext envelope with sender, recipient, custody, authorization, and message refs.
 - `step.signal_outbox_enqueue_batch` - atomically queue multiple ciphertext envelopes for fanout with strict idempotent retry semantics.
 - `step.signal_outbox_claim` - claim a queued outbox envelope for host transport without exposing plaintext.
+- `step.signal_outbox_claim_next` - atomically claim the oldest eligible queued outbox envelope without a status-then-claim race.
+- `step.signal_outbox_claim_batch` - atomically claim a bounded oldest-first batch of eligible queued outbox envelopes.
 - `step.signal_outbox_handoff` - claim a queued outbox envelope and pack a provider-neutral transport JSON payload with route, checksum, and optional HMAC metadata.
+- `step.signal_outbox_handoff_batch` - claim and pack multiple outbox transport payloads all-or-nothing for worker handoff.
 - `step.signal_transport_admit` - validate a transport payload's route, expiry, checksum, and HMAC before admitting ciphertext into the recipient inbox.
+- `step.signal_transport_admit_batch` - validate and admit a batch of transport payloads after duplicate, route, checksum, expiry, and HMAC checks.
 - `step.signal_transport_receipt_issue` - issue a recipient-side transport receipt over admitted payload metadata with HMAC, key id, nonce, and payload hash.
 - `step.signal_transport_receipt_verify` - verify a receipt's HMAC, route, key id, payload hash, freshness, and replay cache before an app acks delivery.
+- `step.signal_transport_receipt_verify_batch` - verify multiple transport receipts with duplicate and replay checks before batch completion.
 - `step.signal_outbox_release` - return a claimed outbox envelope to the queue for retry with ref-only failure metadata.
+- `step.signal_outbox_release_batch` - release multiple claimed outbox envelopes for retry.
 - `step.signal_outbox_ack` - mark a claimed outbox envelope delivered after the host transport admits it downstream.
+- `step.signal_outbox_ack_batch` - mark multiple claimed outbox envelopes delivered after verified transport receipt.
 - `step.signal_envelope_status` - query bounded, redacted outbox/inbox delivery status without returning ciphertext or custody, authorization, or lease refs.
 - `step.signal_outbox_dead_letter` - move a claimed outbox envelope into terminal dead-letter quarantine with safe reason metadata.
 - `step.signal_outbox_requeue` - recover a dead-lettered outbox envelope to queued delivery with operator/reason refs and requeue lineage.
 - `step.signal_envelope_purge` - preview or delete terminal outbox/inbox records for retention without returning envelope bodies or sensitive refs.
 - `step.signal_inbox_receive` - admit a ciphertext envelope into an inbox queue for a recipient ref.
 - `step.signal_inbox_claim` - claim a received inbox envelope for a worker, returning ciphertext and an expiring lease without plaintext.
+- `step.signal_inbox_claim_next` - atomically claim the oldest eligible received inbox envelope.
+- `step.signal_inbox_claim_batch` - atomically claim a bounded oldest-first batch of received inbox envelopes.
 - `step.signal_inbox_reclaim_stale` - return an expired claimed inbox envelope to received state with operator/reason refs.
 - `step.signal_inbox_release` - return a claimed inbox envelope for retry with ref-only failure metadata.
+- `step.signal_inbox_release_batch` - release multiple claimed inbox envelopes for retry.
 - `step.signal_inbox_ack` - mark a claimed inbox envelope terminal after app-owned decrypt/persist succeeds.
+- `step.signal_inbox_ack_batch` - mark multiple claimed inbox envelopes terminal after app-owned decrypt/persist succeeds.
 - `step.signal_inbox_dead_letter` - quarantine a claimed inbox envelope with safe reason metadata.
+- `step.signal_inbox_dead_letter_batch` - quarantine multiple claimed inbox envelopes with safe reason metadata.
 - `step.signal_inbox_requeue` - recover a dead-lettered inbox envelope to received state with operator/reason refs and lineage.
 - `step.signal_inbox_decrypt` - decrypt an inbox envelope only when the caller supplies custody and authorization refs; claimed records also require the matching lease ref.
 - `step.signal_blob_encrypt` - encrypt blob bytes with a random content key and Signal-encrypt the blob manifest/key material to a recipient.
@@ -108,6 +124,7 @@ make install-local
 - `signal.account_ref` - account/device/consent/audit refs bound to host custody for fake official-service tests.
 - `signal.public_prekey_directory` - local public intake directory for host-published pre-key bundles.
 - `signal.trust_store` - memory, explicit local-file, or host-managed HTTP safety-number trust store for application-managed TOFU and trust policy gates.
+- `signal.device_directory` - memory or explicit local-file directory for app-managed account/device bundles and active-device fanout.
 - `trigger.signal_envelope` - typed trigger-module contract for encrypted envelope transports.
 - `trigger.signal_service_envelope` - typed trigger-module contract for service-envelope transports; no live stream is opened unless a host supplies an approved transport.
 
@@ -124,6 +141,25 @@ returns `verified: true` only when every supplied expected value matches. Missin
 expected evidence or mismatches fail the step before downstream encryption,
 fanout, queueing, or transport steps run. It does not persist trust-on-first-use
 state, contact the official Signal service, or replace application authz.
+
+`step.signal_outbox_claim_next`, `step.signal_outbox_claim_batch`,
+`step.signal_inbox_claim_next`, and `step.signal_inbox_claim_batch` are the
+race-free worker boundary for queued encrypted envelopes. Claim steps only
+accept outbox `queued` records or inbox `received` records; claimed, acked,
+dead-lettered, missing, or otherwise terminal status filters fail closed.
+
+`step.signal_outbox_handoff_batch`, `step.signal_transport_admit_batch`,
+`step.signal_transport_receipt_verify_batch`, and the outbox/inbox batch
+ack/release/dead-letter steps provide batch transport lifecycle primitives over
+the same provider-neutral transport payloads as the single-item steps. The
+Signal plugin validates and mutates encrypted queue state; broker, object-store,
+database, and provider delivery semantics remain app-owned Workflow plugins.
+
+`signal.device_directory` is a Workflow-local, app-managed device directory for
+publishing active account/device pre-key bundles, revoking devices, and preparing
+active-device fanout. It is not official Signal linked-device provisioning, QR
+linking, official app interaction, sender-key group crypto, or official service
+send/receive automation.
 
 `signal.trust_store`, `step.signal_trust_observe`,
 `step.signal_trust_reset`, and `step.signal_trust_history` add restart-safe

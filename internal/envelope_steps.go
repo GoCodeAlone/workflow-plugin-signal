@@ -89,6 +89,88 @@ func ExecuteSignalOutboxClaim(
 	}, nil
 }
 
+func ExecuteSignalOutboxClaimNext(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.OutboxClaimNextConfig, *contracts.OutboxClaimNextInput],
+) (*sdk.TypedStepResult[*contracts.OutboxClaimNextOutput], error) {
+	input := &contracts.OutboxClaimNextInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		ClaimantRef:     req.Input.GetClaimantRef(),
+		LeaseId:         req.Input.GetLeaseId(),
+		Status:          firstNonEmpty(req.Input.GetStatus(), req.Config.GetStatus()),
+		SenderRef:       req.Input.GetSenderRef(),
+		RecipientRef:    req.Input.GetRecipientRef(),
+		MessageRef:      req.Input.GetMessageRef(),
+		EnvelopeRefs:    req.Input.GetEnvelopeRefs(),
+		OlderThanUnix:   req.Input.GetOlderThanUnix(),
+		NotBeforeUnix:   req.Input.GetNotBeforeUnix(),
+		MaxAttempts:     firstNonZero(req.Input.GetMaxAttempts(), req.Config.GetMaxAttempts()),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.claimOutboxNext(input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.OutboxClaimNextOutput]{
+		Output: &contracts.OutboxClaimNextOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Envelope:    cloneSignalEnvelope(record.Envelope),
+			LeaseRef:    record.LeaseRef,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalOutboxClaimBatch(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.OutboxClaimBatchConfig, *contracts.OutboxClaimBatchInput],
+) (*sdk.TypedStepResult[*contracts.OutboxClaimBatchOutput], error) {
+	input := &contracts.OutboxClaimBatchInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		ClaimantRef:     req.Input.GetClaimantRef(),
+		LeaseId:         req.Input.GetLeaseId(),
+		Status:          firstNonEmpty(req.Input.GetStatus(), req.Config.GetStatus()),
+		Limit:           req.Input.GetLimit(),
+		SenderRef:       req.Input.GetSenderRef(),
+		RecipientRef:    req.Input.GetRecipientRef(),
+		MessageRef:      req.Input.GetMessageRef(),
+		EnvelopeRefs:    req.Input.GetEnvelopeRefs(),
+		OlderThanUnix:   req.Input.GetOlderThanUnix(),
+		NotBeforeUnix:   req.Input.GetNotBeforeUnix(),
+		MaxAttempts:     firstNonZero(req.Input.GetMaxAttempts(), req.Config.GetMaxAttempts()),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	records, err := store.claimOutboxBatch(input, req.Config.GetMaxItems())
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*contracts.OutboxClaimOutput, 0, len(records))
+	for _, record := range records {
+		items = append(items, &contracts.OutboxClaimOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Envelope:    cloneSignalEnvelope(record.Envelope),
+			LeaseRef:    record.LeaseRef,
+			Metadata:    envelopeMetadata(record),
+		})
+	}
+	return &sdk.TypedStepResult[*contracts.OutboxClaimBatchOutput]{
+		Output: &contracts.OutboxClaimBatchOutput{
+			Items:        items,
+			ClaimedCount: uint32(len(items)),
+		},
+	}, nil
+}
+
 func ExecuteSignalOutboxAck(
 	_ context.Context,
 	req sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput],
@@ -449,6 +531,88 @@ func ExecuteSignalInboxRequeue(
 			EnvelopeRef: record.EnvelopeRef,
 			Status:      record.Status,
 			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalInboxClaimNext(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.InboxClaimNextConfig, *contracts.InboxClaimNextInput],
+) (*sdk.TypedStepResult[*contracts.InboxClaimNextOutput], error) {
+	input := &contracts.InboxClaimNextInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		ClaimantRef:     req.Input.GetClaimantRef(),
+		LeaseId:         req.Input.GetLeaseId(),
+		Status:          firstNonEmpty(req.Input.GetStatus(), req.Config.GetStatus()),
+		RecipientRef:    req.Input.GetRecipientRef(),
+		MessageRef:      req.Input.GetMessageRef(),
+		EnvelopeRefs:    req.Input.GetEnvelopeRefs(),
+		OlderThanUnix:   req.Input.GetOlderThanUnix(),
+		NotBeforeUnix:   req.Input.GetNotBeforeUnix(),
+		LeaseTtlSeconds: firstNonZero(req.Input.GetLeaseTtlSeconds(), req.Config.GetLeaseTtlSeconds()),
+		MaxAttempts:     firstNonZero(req.Input.GetMaxAttempts(), req.Config.GetMaxAttempts()),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.claimInboxNext(input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.InboxClaimNextOutput]{
+		Output: &contracts.InboxClaimNextOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Envelope:    cloneSignalEnvelope(record.Envelope),
+			LeaseRef:    record.LeaseRef,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalInboxClaimBatch(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.InboxClaimBatchConfig, *contracts.InboxClaimBatchInput],
+) (*sdk.TypedStepResult[*contracts.InboxClaimBatchOutput], error) {
+	input := &contracts.InboxClaimBatchInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		ClaimantRef:     req.Input.GetClaimantRef(),
+		LeaseId:         req.Input.GetLeaseId(),
+		Status:          firstNonEmpty(req.Input.GetStatus(), req.Config.GetStatus()),
+		Limit:           req.Input.GetLimit(),
+		RecipientRef:    req.Input.GetRecipientRef(),
+		MessageRef:      req.Input.GetMessageRef(),
+		EnvelopeRefs:    req.Input.GetEnvelopeRefs(),
+		OlderThanUnix:   req.Input.GetOlderThanUnix(),
+		NotBeforeUnix:   req.Input.GetNotBeforeUnix(),
+		LeaseTtlSeconds: firstNonZero(req.Input.GetLeaseTtlSeconds(), req.Config.GetLeaseTtlSeconds()),
+		MaxAttempts:     firstNonZero(req.Input.GetMaxAttempts(), req.Config.GetMaxAttempts()),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	records, err := store.claimInboxBatch(input, req.Config.GetMaxItems())
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*contracts.InboxClaimOutput, 0, len(records))
+	for _, record := range records {
+		items = append(items, &contracts.InboxClaimOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Envelope:    cloneSignalEnvelope(record.Envelope),
+			LeaseRef:    record.LeaseRef,
+			Metadata:    envelopeMetadata(record),
+		})
+	}
+	return &sdk.TypedStepResult[*contracts.InboxClaimBatchOutput]{
+		Output: &contracts.InboxClaimBatchOutput{
+			Items:        items,
+			ClaimedCount: uint32(len(items)),
 		},
 	}, nil
 }

@@ -68,13 +68,13 @@
     },
     {
       "config": "workflow.plugins.signal.v1.EnvelopeTriggerConfig",
-      "kind": "module",
+      "kind": "trigger",
       "mode": "strict",
       "type": "trigger.signal_envelope"
     },
     {
       "config": "workflow.plugins.signal.v1.ServiceEnvelopeTriggerConfig",
-      "kind": "module",
+      "kind": "trigger",
       "mode": "strict",
       "type": "trigger.signal_service_envelope"
     },
@@ -603,6 +603,180 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.SignalTrustPolicyCheckBatchOutput",
       "type": "step.signal_trust_policy_check_batch"
+    },
+    {
+      "kind": "module",
+      "type": "signal.device_directory",
+      "config": "workflow.plugins.signal.v1.DeviceDirectoryConfig",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_outbox_claim_next",
+      "config": "workflow.plugins.signal.v1.OutboxClaimNextConfig",
+      "input": "workflow.plugins.signal.v1.OutboxClaimNextInput",
+      "output": "workflow.plugins.signal.v1.OutboxClaimNextOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_outbox_claim_batch",
+      "config": "workflow.plugins.signal.v1.OutboxClaimBatchConfig",
+      "input": "workflow.plugins.signal.v1.OutboxClaimBatchInput",
+      "output": "workflow.plugins.signal.v1.OutboxClaimBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_outbox_handoff_batch",
+      "config": "workflow.plugins.signal.v1.OutboxHandoffBatchConfig",
+      "input": "workflow.plugins.signal.v1.OutboxHandoffBatchInput",
+      "output": "workflow.plugins.signal.v1.OutboxHandoffBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_transport_admit_batch",
+      "config": "workflow.plugins.signal.v1.TransportAdmitBatchConfig",
+      "input": "workflow.plugins.signal.v1.TransportAdmitBatchInput",
+      "output": "workflow.plugins.signal.v1.TransportAdmitBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_transport_receipt_verify_batch",
+      "config": "workflow.plugins.signal.v1.TransportReceiptVerifyBatchConfig",
+      "input": "workflow.plugins.signal.v1.TransportReceiptVerifyBatchInput",
+      "output": "workflow.plugins.signal.v1.TransportReceiptVerifyBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_outbox_ack_batch",
+      "config": "workflow.plugins.signal.v1.OutboxAckBatchConfig",
+      "input": "workflow.plugins.signal.v1.OutboxAckBatchInput",
+      "output": "workflow.plugins.signal.v1.OutboxAckBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_outbox_release_batch",
+      "config": "workflow.plugins.signal.v1.OutboxReleaseBatchConfig",
+      "input": "workflow.plugins.signal.v1.OutboxReleaseBatchInput",
+      "output": "workflow.plugins.signal.v1.OutboxReleaseBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_inbox_claim_next",
+      "config": "workflow.plugins.signal.v1.InboxClaimNextConfig",
+      "input": "workflow.plugins.signal.v1.InboxClaimNextInput",
+      "output": "workflow.plugins.signal.v1.InboxClaimNextOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_inbox_claim_batch",
+      "config": "workflow.plugins.signal.v1.InboxClaimBatchConfig",
+      "input": "workflow.plugins.signal.v1.InboxClaimBatchInput",
+      "output": "workflow.plugins.signal.v1.InboxClaimBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_inbox_ack_batch",
+      "config": "workflow.plugins.signal.v1.InboxAckBatchConfig",
+      "input": "workflow.plugins.signal.v1.InboxAckBatchInput",
+      "output": "workflow.plugins.signal.v1.InboxAckBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_inbox_release_batch",
+      "config": "workflow.plugins.signal.v1.InboxReleaseBatchConfig",
+      "input": "workflow.plugins.signal.v1.InboxReleaseBatchInput",
+      "output": "workflow.plugins.signal.v1.InboxReleaseBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_inbox_dead_letter_batch",
+      "config": "workflow.plugins.signal.v1.InboxDeadLetterBatchConfig",
+      "input": "workflow.plugins.signal.v1.InboxDeadLetterBatchInput",
+      "output": "workflow.plugins.signal.v1.InboxDeadLetterBatchOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_device_publish",
+      "config": "workflow.plugins.signal.v1.DevicePublishConfig",
+      "input": "workflow.plugins.signal.v1.DevicePublishInput",
+      "output": "workflow.plugins.signal.v1.DevicePublishOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_device_list",
+      "config": "workflow.plugins.signal.v1.DeviceListConfig",
+      "input": "workflow.plugins.signal.v1.DeviceListInput",
+      "output": "workflow.plugins.signal.v1.DeviceListOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_device_revoke",
+      "config": "workflow.plugins.signal.v1.DeviceRevokeConfig",
+      "input": "workflow.plugins.signal.v1.DeviceRevokeInput",
+      "output": "workflow.plugins.signal.v1.DeviceRevokeOutput",
+      "mode": "strict"
+    },
+    {
+      "kind": "step",
+      "type": "step.signal_device_fanout_prepare",
+      "config": "workflow.plugins.signal.v1.DeviceFanoutPrepareConfig",
+      "input": "workflow.plugins.signal.v1.DeviceFanoutPrepareInput",
+      "output": "workflow.plugins.signal.v1.DeviceFanoutPrepareOutput",
+      "mode": "strict"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.SignalFingerprintAssertConfig",
+      "input": "workflow.plugins.signal.v1.SignalFingerprintAssertInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.SignalFingerprintAssertOutput",
+      "type": "step.signal_fingerprint_assert"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.UsernameArtifactPrepareConfig",
+      "input": "workflow.plugins.signal.v1.UsernameArtifactPrepareInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.UsernameArtifactPrepareOutput",
+      "type": "step.signal_username_artifact_prepare"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.ServiceTestUsernameReserveConfig",
+      "input": "workflow.plugins.signal.v1.ServiceTestUsernameReserveInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.ServiceTestOutput",
+      "type": "step.signal_service_test_username_reserve"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.ServiceTestBackupUploadConfig",
+      "input": "workflow.plugins.signal.v1.ServiceTestBackupUploadInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.ServiceTestOutput",
+      "type": "step.signal_service_test_backup_upload"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.ServiceTestBackupDownloadConfig",
+      "input": "workflow.plugins.signal.v1.ServiceTestBackupDownloadInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.ServiceTestOutput",
+      "type": "step.signal_service_test_backup_download"
     }
   ],
   "version": "v1"

@@ -46,6 +46,7 @@ var signalModuleTypes = []string{
 	"signal.account_ref",
 	"signal.public_prekey_directory",
 	"signal.trust_store",
+	"signal.device_directory",
 	"trigger.signal_envelope",
 	"trigger.signal_service_envelope",
 }
@@ -98,29 +99,45 @@ var signalStepTypes = []string{
 	"step.signal_custody_export_request",
 	"step.signal_outbox_enqueue",
 	"step.signal_outbox_claim",
+	"step.signal_outbox_claim_next",
+	"step.signal_outbox_claim_batch",
 	"step.signal_outbox_handoff",
+	"step.signal_outbox_handoff_batch",
 	"step.signal_transport_admit",
+	"step.signal_transport_admit_batch",
 	"step.signal_outbox_ack",
+	"step.signal_outbox_ack_batch",
 	"step.signal_outbox_release",
+	"step.signal_outbox_release_batch",
 	"step.signal_envelope_status",
 	"step.signal_outbox_dead_letter",
 	"step.signal_outbox_requeue",
 	"step.signal_envelope_purge",
 	"step.signal_inbox_claim",
+	"step.signal_inbox_claim_next",
+	"step.signal_inbox_claim_batch",
 	"step.signal_inbox_reclaim_stale",
 	"step.signal_inbox_release",
+	"step.signal_inbox_release_batch",
 	"step.signal_inbox_ack",
+	"step.signal_inbox_ack_batch",
 	"step.signal_inbox_dead_letter",
+	"step.signal_inbox_dead_letter_batch",
 	"step.signal_inbox_requeue",
 	"step.signal_outbox_enqueue_batch",
 	"step.signal_transport_receipt_issue",
 	"step.signal_transport_receipt_verify",
+	"step.signal_transport_receipt_verify_batch",
 	"step.signal_inbox_receive",
 	"step.signal_inbox_decrypt",
 	"step.signal_blob_encrypt",
 	"step.signal_blob_decrypt",
 	"step.signal_public_prekey_publish",
 	"step.signal_public_prekey_resolve",
+	"step.signal_device_publish",
+	"step.signal_device_list",
+	"step.signal_device_revoke",
+	"step.signal_device_fanout_prepare",
 }
 
 // TypedModuleTypes implements sdk.TypedModuleProvider.
@@ -189,6 +206,11 @@ func (p *SignalProvider) CreateTypedModule(typeName, name string, config *anypb.
 	case "signal.trust_store":
 		factory := sdk.NewTypedModuleFactory(typeName, &contracts.SignalTrustStoreConfig{}, func(name string, cfg *contracts.SignalTrustStoreConfig) (sdk.ModuleInstance, error) {
 			return newSignalTrustStoreModule(name, cfg), nil
+		})
+		return factory.CreateTypedModule(typeName, name, config)
+	case "signal.device_directory":
+		factory := sdk.NewTypedModuleFactory(typeName, &contracts.DeviceDirectoryConfig{}, func(name string, cfg *contracts.DeviceDirectoryConfig) (sdk.ModuleInstance, error) {
+			return newDeviceDirectoryModule(name, cfg)
 		})
 		return factory.CreateTypedModule(typeName, name, config)
 	case "trigger.signal_envelope":
@@ -597,6 +619,22 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalOutboxClaim,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_outbox_claim_next":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.OutboxClaimNextConfig{},
+			&contracts.OutboxClaimNextInput{},
+			ExecuteSignalOutboxClaimNext,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_outbox_claim_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.OutboxClaimBatchConfig{},
+			&contracts.OutboxClaimBatchInput{},
+			ExecuteSignalOutboxClaimBatch,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_outbox_handoff":
 		factory := sdk.NewTypedStepFactory(
 			typeName,
@@ -605,12 +643,28 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalOutboxHandoff,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_outbox_handoff_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.OutboxHandoffBatchConfig{},
+			&contracts.OutboxHandoffBatchInput{},
+			ExecuteSignalOutboxHandoffBatch,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_transport_admit":
 		factory := sdk.NewTypedStepFactory(
 			typeName,
 			&contracts.TransportAdmitConfig{},
 			&contracts.TransportAdmitInput{},
 			ExecuteSignalTransportAdmit,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_transport_admit_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.TransportAdmitBatchConfig{},
+			&contracts.TransportAdmitBatchInput{},
+			ExecuteSignalTransportAdmitBatch,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_transport_receipt_issue":
@@ -629,6 +683,14 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalTransportReceiptVerify,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_transport_receipt_verify_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.TransportReceiptVerifyBatchConfig{},
+			&contracts.TransportReceiptVerifyBatchInput{},
+			ExecuteSignalTransportReceiptVerifyBatch,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_outbox_ack":
 		factory := sdk.NewTypedStepFactory(
 			typeName,
@@ -637,12 +699,28 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalOutboxAck,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_outbox_ack_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.OutboxAckBatchConfig{},
+			&contracts.OutboxAckBatchInput{},
+			ExecuteSignalOutboxAckBatch,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_outbox_release":
 		factory := sdk.NewTypedStepFactory(
 			typeName,
 			&contracts.OutboxReleaseConfig{},
 			&contracts.OutboxReleaseInput{},
 			ExecuteSignalOutboxRelease,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_outbox_release_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.OutboxReleaseBatchConfig{},
+			&contracts.OutboxReleaseBatchInput{},
+			ExecuteSignalOutboxReleaseBatch,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_envelope_status":
@@ -693,6 +771,22 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalInboxClaim,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_inbox_claim_next":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.InboxClaimNextConfig{},
+			&contracts.InboxClaimNextInput{},
+			ExecuteSignalInboxClaimNext,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_inbox_claim_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.InboxClaimBatchConfig{},
+			&contracts.InboxClaimBatchInput{},
+			ExecuteSignalInboxClaimBatch,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_inbox_reclaim_stale":
 		factory := sdk.NewTypedStepFactory(
 			typeName,
@@ -709,6 +803,14 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalInboxRelease,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_inbox_release_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.InboxReleaseBatchConfig{},
+			&contracts.InboxReleaseBatchInput{},
+			ExecuteSignalInboxReleaseBatch,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_inbox_ack":
 		factory := sdk.NewTypedStepFactory(
 			typeName,
@@ -717,12 +819,28 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalInboxAck,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_inbox_ack_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.InboxAckBatchConfig{},
+			&contracts.InboxAckBatchInput{},
+			ExecuteSignalInboxAckBatch,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_inbox_dead_letter":
 		factory := sdk.NewTypedStepFactory(
 			typeName,
 			&contracts.InboxDeadLetterConfig{},
 			&contracts.InboxDeadLetterInput{},
 			ExecuteSignalInboxDeadLetter,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_inbox_dead_letter_batch":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.InboxDeadLetterBatchConfig{},
+			&contracts.InboxDeadLetterBatchInput{},
+			ExecuteSignalInboxDeadLetterBatch,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_inbox_requeue":
@@ -773,6 +891,38 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalPublicPreKeyResolve,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_device_publish":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.DevicePublishConfig{},
+			&contracts.DevicePublishInput{},
+			ExecuteSignalDevicePublish,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_device_list":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.DeviceListConfig{},
+			&contracts.DeviceListInput{},
+			ExecuteSignalDeviceList,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_device_revoke":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.DeviceRevokeConfig{},
+			&contracts.DeviceRevokeInput{},
+			ExecuteSignalDeviceRevoke,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_device_fanout_prepare":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.DeviceFanoutPrepareConfig{},
+			&contracts.DeviceFanoutPrepareInput{},
+			ExecuteSignalDeviceFanoutPrepare,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	}
 	return nil, fmt.Errorf("%w: step type %q", sdk.ErrTypedContractNotHandled, typeName)
 }
@@ -799,6 +949,7 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			moduleContract("signal.account_ref", pkg+"AccountRefConfig"),
 			moduleContract("signal.public_prekey_directory", pkg+"PublicPreKeyDirectoryConfig"),
 			moduleContract("signal.trust_store", pkg+"SignalTrustStoreConfig"),
+			moduleContract("signal.device_directory", pkg+"DeviceDirectoryConfig"),
 			moduleContract("trigger.signal_envelope", pkg+"EnvelopeTriggerConfig"),
 			moduleContract("trigger.signal_service_envelope", pkg+"ServiceEnvelopeTriggerConfig"),
 			stepContract("step.signal_session_prepare", pkg+"SessionPrepareConfig", pkg+"SessionPrepareInput", pkg+"SessionPrepareOutput"),
@@ -848,29 +999,45 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_custody_export_request", pkg+"CustodyExportRequestConfig", pkg+"CustodyExportRequestInput", pkg+"CustodyExportRequestOutput"),
 			stepContract("step.signal_outbox_enqueue", pkg+"OutboxEnqueueConfig", pkg+"OutboxEnqueueInput", pkg+"OutboxEnqueueOutput"),
 			stepContract("step.signal_outbox_claim", pkg+"OutboxClaimConfig", pkg+"OutboxClaimInput", pkg+"OutboxClaimOutput"),
+			stepContract("step.signal_outbox_claim_next", pkg+"OutboxClaimNextConfig", pkg+"OutboxClaimNextInput", pkg+"OutboxClaimNextOutput"),
+			stepContract("step.signal_outbox_claim_batch", pkg+"OutboxClaimBatchConfig", pkg+"OutboxClaimBatchInput", pkg+"OutboxClaimBatchOutput"),
 			stepContract("step.signal_outbox_handoff", pkg+"OutboxHandoffConfig", pkg+"OutboxHandoffInput", pkg+"OutboxHandoffOutput"),
+			stepContract("step.signal_outbox_handoff_batch", pkg+"OutboxHandoffBatchConfig", pkg+"OutboxHandoffBatchInput", pkg+"OutboxHandoffBatchOutput"),
 			stepContract("step.signal_transport_admit", pkg+"TransportAdmitConfig", pkg+"TransportAdmitInput", pkg+"TransportAdmitOutput"),
+			stepContract("step.signal_transport_admit_batch", pkg+"TransportAdmitBatchConfig", pkg+"TransportAdmitBatchInput", pkg+"TransportAdmitBatchOutput"),
 			stepContract("step.signal_outbox_ack", pkg+"OutboxAckConfig", pkg+"OutboxAckInput", pkg+"OutboxAckOutput"),
+			stepContract("step.signal_outbox_ack_batch", pkg+"OutboxAckBatchConfig", pkg+"OutboxAckBatchInput", pkg+"OutboxAckBatchOutput"),
 			stepContract("step.signal_outbox_release", pkg+"OutboxReleaseConfig", pkg+"OutboxReleaseInput", pkg+"OutboxReleaseOutput"),
+			stepContract("step.signal_outbox_release_batch", pkg+"OutboxReleaseBatchConfig", pkg+"OutboxReleaseBatchInput", pkg+"OutboxReleaseBatchOutput"),
 			stepContract("step.signal_envelope_status", pkg+"EnvelopeStatusConfig", pkg+"EnvelopeStatusInput", pkg+"EnvelopeStatusOutput"),
 			stepContract("step.signal_outbox_dead_letter", pkg+"OutboxDeadLetterConfig", pkg+"OutboxDeadLetterInput", pkg+"OutboxDeadLetterOutput"),
 			stepContract("step.signal_outbox_requeue", pkg+"OutboxRequeueConfig", pkg+"OutboxRequeueInput", pkg+"OutboxRequeueOutput"),
 			stepContract("step.signal_envelope_purge", pkg+"EnvelopePurgeConfig", pkg+"EnvelopePurgeInput", pkg+"EnvelopePurgeOutput"),
 			stepContract("step.signal_inbox_claim", pkg+"InboxClaimConfig", pkg+"InboxClaimInput", pkg+"InboxClaimOutput"),
+			stepContract("step.signal_inbox_claim_next", pkg+"InboxClaimNextConfig", pkg+"InboxClaimNextInput", pkg+"InboxClaimNextOutput"),
+			stepContract("step.signal_inbox_claim_batch", pkg+"InboxClaimBatchConfig", pkg+"InboxClaimBatchInput", pkg+"InboxClaimBatchOutput"),
 			stepContract("step.signal_inbox_reclaim_stale", pkg+"InboxReclaimStaleConfig", pkg+"InboxReclaimStaleInput", pkg+"InboxReclaimStaleOutput"),
 			stepContract("step.signal_inbox_release", pkg+"InboxReleaseConfig", pkg+"InboxReleaseInput", pkg+"InboxReleaseOutput"),
+			stepContract("step.signal_inbox_release_batch", pkg+"InboxReleaseBatchConfig", pkg+"InboxReleaseBatchInput", pkg+"InboxReleaseBatchOutput"),
 			stepContract("step.signal_inbox_ack", pkg+"InboxAckConfig", pkg+"InboxAckInput", pkg+"InboxAckOutput"),
+			stepContract("step.signal_inbox_ack_batch", pkg+"InboxAckBatchConfig", pkg+"InboxAckBatchInput", pkg+"InboxAckBatchOutput"),
 			stepContract("step.signal_inbox_dead_letter", pkg+"InboxDeadLetterConfig", pkg+"InboxDeadLetterInput", pkg+"InboxDeadLetterOutput"),
+			stepContract("step.signal_inbox_dead_letter_batch", pkg+"InboxDeadLetterBatchConfig", pkg+"InboxDeadLetterBatchInput", pkg+"InboxDeadLetterBatchOutput"),
 			stepContract("step.signal_inbox_requeue", pkg+"InboxRequeueConfig", pkg+"InboxRequeueInput", pkg+"InboxRequeueOutput"),
 			stepContract("step.signal_outbox_enqueue_batch", pkg+"OutboxEnqueueBatchConfig", pkg+"OutboxEnqueueBatchInput", pkg+"OutboxEnqueueBatchOutput"),
 			stepContract("step.signal_transport_receipt_issue", pkg+"TransportReceiptIssueConfig", pkg+"TransportReceiptIssueInput", pkg+"TransportReceiptIssueOutput"),
 			stepContract("step.signal_transport_receipt_verify", pkg+"TransportReceiptVerifyConfig", pkg+"TransportReceiptVerifyInput", pkg+"TransportReceiptVerifyOutput"),
+			stepContract("step.signal_transport_receipt_verify_batch", pkg+"TransportReceiptVerifyBatchConfig", pkg+"TransportReceiptVerifyBatchInput", pkg+"TransportReceiptVerifyBatchOutput"),
 			stepContract("step.signal_inbox_receive", pkg+"InboxReceiveConfig", pkg+"InboxReceiveInput", pkg+"InboxReceiveOutput"),
 			stepContract("step.signal_inbox_decrypt", pkg+"InboxDecryptConfig", pkg+"InboxDecryptInput", pkg+"InboxDecryptOutput"),
 			stepContract("step.signal_blob_encrypt", pkg+"BlobEncryptConfig", pkg+"BlobEncryptInput", pkg+"BlobEncryptOutput"),
 			stepContract("step.signal_blob_decrypt", pkg+"BlobDecryptConfig", pkg+"BlobDecryptInput", pkg+"BlobDecryptOutput"),
 			stepContract("step.signal_public_prekey_publish", pkg+"PublicPreKeyPublishConfig", pkg+"PublicPreKeyPublishInput", pkg+"PublicPreKeyPublishOutput"),
 			stepContract("step.signal_public_prekey_resolve", pkg+"PublicPreKeyResolveConfig", pkg+"PublicPreKeyResolveInput", pkg+"PublicPreKeyResolveOutput"),
+			stepContract("step.signal_device_publish", pkg+"DevicePublishConfig", pkg+"DevicePublishInput", pkg+"DevicePublishOutput"),
+			stepContract("step.signal_device_list", pkg+"DeviceListConfig", pkg+"DeviceListInput", pkg+"DeviceListOutput"),
+			stepContract("step.signal_device_revoke", pkg+"DeviceRevokeConfig", pkg+"DeviceRevokeInput", pkg+"DeviceRevokeOutput"),
+			stepContract("step.signal_device_fanout_prepare", pkg+"DeviceFanoutPrepareConfig", pkg+"DeviceFanoutPrepareInput", pkg+"DeviceFanoutPrepareOutput"),
 		},
 	}
 }

@@ -444,6 +444,138 @@ func (s *envelopeStore) claimOutbox(in *contracts.OutboxClaimInput) (*envelopeRe
 	return cloneEnvelopeRecord(record), nil
 }
 
+func (s *envelopeStore) claimOutboxNext(in *contracts.OutboxClaimNextInput) (*envelopeRecord, error) {
+	batchIn := &contracts.OutboxClaimBatchInput{
+		StoreRef:        in.GetStoreRef(),
+		ClaimantRef:     in.GetClaimantRef(),
+		LeaseId:         in.GetLeaseId(),
+		Status:          in.GetStatus(),
+		Limit:           1,
+		SenderRef:       in.GetSenderRef(),
+		RecipientRef:    in.GetRecipientRef(),
+		MessageRef:      in.GetMessageRef(),
+		EnvelopeRefs:    in.GetEnvelopeRefs(),
+		OlderThanUnix:   in.GetOlderThanUnix(),
+		NotBeforeUnix:   in.GetNotBeforeUnix(),
+		MaxAttempts:     in.GetMaxAttempts(),
+		RequestedAtUnix: in.GetRequestedAtUnix(),
+	}
+	records, err := s.claimOutboxBatch(batchIn, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return nil, fmt.Errorf("signal outbox claim next: no eligible queued envelopes")
+	}
+	return records[0], nil
+}
+
+func (s *envelopeStore) claimOutboxBatch(in *contracts.OutboxClaimBatchInput, maxItems uint32) ([]*envelopeRecord, error) {
+	if in.GetClaimantRef() == "" {
+		return nil, fmt.Errorf("signal outbox claim batch: claimant_ref is required")
+	}
+	status := firstNonEmpty(in.GetStatus(), "queued")
+	if status != "queued" {
+		return nil, fmt.Errorf("signal outbox claim batch: unsupported status %q", status)
+	}
+	limit := firstNonZero(in.GetLimit(), maxItems)
+	if limit == 0 {
+		limit = 1
+	}
+	if maxItems > 0 && limit > maxItems {
+		return nil, fmt.Errorf("signal outbox claim batch: limit exceeds max_items")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	candidates, err := s.outboxClaimCandidatesLocked(in, int(limit))
+	if err != nil {
+		return nil, err
+	}
+	before := cloneEnvelopeStoreState(s.state)
+	now := envelopeUnixTime(in.GetRequestedAtUnix())
+	for _, record := range candidates {
+		record.Status = "claimed"
+		record.ClaimedAtUnix = now
+		record.LeaseRef = "lease://signal/outbox/" + sanitizeEnvelopeRefPart(firstNonEmpty(in.GetLeaseId(), in.GetClaimantRef())) + "/" + sanitizeEnvelopeRefPart(record.EnvelopeRef)
+		record.ReleasedAtUnix = 0
+	}
+	if err := s.persistLocked(); err != nil {
+		s.state = before
+		return nil, err
+	}
+	out := make([]*envelopeRecord, 0, len(candidates))
+	for _, record := range candidates {
+		out = append(out, cloneEnvelopeRecord(record))
+	}
+	return out, nil
+}
+
+func (s *envelopeStore) outboxClaimCandidatesLocked(in *contracts.OutboxClaimBatchInput, limit int) ([]*envelopeRecord, error) {
+	refs := in.GetEnvelopeRefs()
+	candidates := make([]*envelopeRecord, 0, limit)
+	seen := map[string]struct{}{}
+	if len(refs) > 0 {
+		for _, ref := range refs {
+			if ref == "" {
+				return nil, fmt.Errorf("signal outbox claim batch: envelope_ref is required")
+			}
+			if _, ok := seen[ref]; ok {
+				return nil, fmt.Errorf("signal outbox claim batch: duplicate envelope_ref")
+			}
+			seen[ref] = struct{}{}
+			record := s.state.Outbox[ref]
+			if record == nil {
+				return nil, fmt.Errorf("signal outbox claim batch: %q is not queued", ref)
+			}
+			if !outboxClaimEligible(record, in) {
+				return nil, fmt.Errorf("signal outbox claim batch: %q is not eligible", ref)
+			}
+			candidates = append(candidates, record)
+		}
+	} else {
+		for _, record := range s.state.Outbox {
+			if outboxClaimEligible(record, in) {
+				candidates = append(candidates, record)
+			}
+		}
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].CreatedAtUnix != candidates[j].CreatedAtUnix {
+			return candidates[i].CreatedAtUnix < candidates[j].CreatedAtUnix
+		}
+		return candidates[i].EnvelopeRef < candidates[j].EnvelopeRef
+	})
+	if len(candidates) > limit {
+		candidates = candidates[:limit]
+	}
+	return candidates, nil
+}
+
+func outboxClaimEligible(record *envelopeRecord, in *contracts.OutboxClaimBatchInput) bool {
+	if record == nil || record.Status != "queued" {
+		return false
+	}
+	if sender := in.GetSenderRef(); sender != "" && record.SenderRef != sender {
+		return false
+	}
+	if recipient := in.GetRecipientRef(); recipient != "" && record.RecipientRef != recipient {
+		return false
+	}
+	if message := in.GetMessageRef(); message != "" && record.MessageRef != message {
+		return false
+	}
+	if older := in.GetOlderThanUnix(); older > 0 && record.CreatedAtUnix > older {
+		return false
+	}
+	if notBefore := in.GetNotBeforeUnix(); notBefore > 0 && record.CreatedAtUnix < notBefore {
+		return false
+	}
+	if maxAttempts := in.GetMaxAttempts(); maxAttempts > 0 && record.AttemptCount >= maxAttempts {
+		return false
+	}
+	return true
+}
+
 func (s *envelopeStore) ackOutbox(in *contracts.OutboxAckInput) (*envelopeRecord, error) {
 	if in.GetEnvelopeRef() == "" {
 		return nil, fmt.Errorf("signal outbox ack: envelope_ref is required")
@@ -788,6 +920,138 @@ func (s *envelopeStore) claimInbox(in *contracts.InboxClaimInput) (*envelopeReco
 		return nil, err
 	}
 	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) claimInboxNext(in *contracts.InboxClaimNextInput) (*envelopeRecord, error) {
+	batchIn := &contracts.InboxClaimBatchInput{
+		StoreRef:        in.GetStoreRef(),
+		ClaimantRef:     in.GetClaimantRef(),
+		LeaseId:         in.GetLeaseId(),
+		Status:          in.GetStatus(),
+		Limit:           1,
+		RecipientRef:    in.GetRecipientRef(),
+		MessageRef:      in.GetMessageRef(),
+		EnvelopeRefs:    in.GetEnvelopeRefs(),
+		OlderThanUnix:   in.GetOlderThanUnix(),
+		NotBeforeUnix:   in.GetNotBeforeUnix(),
+		LeaseTtlSeconds: in.GetLeaseTtlSeconds(),
+		MaxAttempts:     in.GetMaxAttempts(),
+		RequestedAtUnix: in.GetRequestedAtUnix(),
+	}
+	records, err := s.claimInboxBatch(batchIn, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return nil, fmt.Errorf("signal inbox claim next: no eligible received envelopes")
+	}
+	return records[0], nil
+}
+
+func (s *envelopeStore) claimInboxBatch(in *contracts.InboxClaimBatchInput, maxItems uint32) ([]*envelopeRecord, error) {
+	if in.GetClaimantRef() == "" {
+		return nil, fmt.Errorf("signal inbox claim batch: claimant_ref is required")
+	}
+	status := firstNonEmpty(in.GetStatus(), "received")
+	if status != "received" {
+		return nil, fmt.Errorf("signal inbox claim batch: unsupported status %q", status)
+	}
+	limit := firstNonZero(in.GetLimit(), maxItems)
+	if limit == 0 {
+		limit = 1
+	}
+	if maxItems > 0 && limit > maxItems {
+		return nil, fmt.Errorf("signal inbox claim batch: limit exceeds max_items")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	candidates, err := s.inboxClaimCandidatesLocked(in, int(limit))
+	if err != nil {
+		return nil, err
+	}
+	before := cloneEnvelopeStoreState(s.state)
+	now := envelopeUnixTime(in.GetRequestedAtUnix())
+	ttl := int64(in.GetLeaseTtlSeconds())
+	for _, record := range candidates {
+		record.Status = "claimed"
+		record.ClaimedAtUnix = now
+		record.LeaseRef = "lease://signal/inbox/" + sanitizeEnvelopeRefPart(firstNonEmpty(in.GetLeaseId(), in.GetClaimantRef())) + "/" + sanitizeEnvelopeRefPart(record.EnvelopeRef)
+		if ttl > 0 {
+			record.LeaseExpiresAtUnix = now + ttl
+		}
+	}
+	if err := s.persistLocked(); err != nil {
+		s.state = before
+		return nil, err
+	}
+	out := make([]*envelopeRecord, 0, len(candidates))
+	for _, record := range candidates {
+		out = append(out, cloneEnvelopeRecord(record))
+	}
+	return out, nil
+}
+
+func (s *envelopeStore) inboxClaimCandidatesLocked(in *contracts.InboxClaimBatchInput, limit int) ([]*envelopeRecord, error) {
+	refs := in.GetEnvelopeRefs()
+	candidates := make([]*envelopeRecord, 0, limit)
+	seen := map[string]struct{}{}
+	if len(refs) > 0 {
+		for _, ref := range refs {
+			if ref == "" {
+				return nil, fmt.Errorf("signal inbox claim batch: envelope_ref is required")
+			}
+			if _, ok := seen[ref]; ok {
+				return nil, fmt.Errorf("signal inbox claim batch: duplicate envelope_ref")
+			}
+			seen[ref] = struct{}{}
+			record := s.state.Inbox[ref]
+			if record == nil {
+				return nil, fmt.Errorf("signal inbox claim batch: %q is not received", ref)
+			}
+			if !inboxClaimEligible(record, in) {
+				return nil, fmt.Errorf("signal inbox claim batch: %q is not eligible", ref)
+			}
+			candidates = append(candidates, record)
+		}
+	} else {
+		for _, record := range s.state.Inbox {
+			if inboxClaimEligible(record, in) {
+				candidates = append(candidates, record)
+			}
+		}
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].ReceivedAtUnix != candidates[j].ReceivedAtUnix {
+			return candidates[i].ReceivedAtUnix < candidates[j].ReceivedAtUnix
+		}
+		return candidates[i].EnvelopeRef < candidates[j].EnvelopeRef
+	})
+	if len(candidates) > limit {
+		candidates = candidates[:limit]
+	}
+	return candidates, nil
+}
+
+func inboxClaimEligible(record *envelopeRecord, in *contracts.InboxClaimBatchInput) bool {
+	if record == nil || record.Status != "received" {
+		return false
+	}
+	if recipient := in.GetRecipientRef(); recipient != "" && record.RecipientRef != recipient {
+		return false
+	}
+	if message := in.GetMessageRef(); message != "" && record.MessageRef != message {
+		return false
+	}
+	if older := in.GetOlderThanUnix(); older > 0 && record.ReceivedAtUnix > older {
+		return false
+	}
+	if notBefore := in.GetNotBeforeUnix(); notBefore > 0 && record.ReceivedAtUnix < notBefore {
+		return false
+	}
+	if maxAttempts := in.GetMaxAttempts(); maxAttempts > 0 && record.AttemptCount >= maxAttempts {
+		return false
+	}
+	return true
 }
 
 func (s *envelopeStore) releaseInbox(in *contracts.InboxReleaseInput, deadLetterOnMaxAttempts bool) (*envelopeRecord, error) {
