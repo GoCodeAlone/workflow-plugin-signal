@@ -1762,6 +1762,236 @@ func TestEnvelopeStoreSQLiteBackendRejectsCorruptSnapshot(t *testing.T) {
 	}
 }
 
+func TestEnvelopeStoreInboxClaimLifecycleRequiresLeaseAndSupportsRecovery(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{StoreRef: "envelopes", Backend: "memory"})
+	if err != nil {
+		t.Fatalf("newEnvelopeStoreModule: %v", err)
+	}
+	if err := store.Init(); err != nil {
+		t.Fatalf("store init: %v", err)
+	}
+
+	received := receiveEnvelopeForInboxLifecycleTest(t, "envelopes", "inbox-claim-1", "ciphertext-inbox-claim")
+	claimed, err := ExecuteSignalInboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.InboxClaimConfig, *contracts.InboxClaimInput]{
+		Config: &contracts.InboxClaimConfig{StoreRef: "envelopes", LeaseTtlSeconds: 30},
+		Input: &contracts.InboxClaimInput{
+			EnvelopeRef:     received.Output.GetEnvelopeRef(),
+			ClaimantRef:     "worker://signal/inbox/claim",
+			LeaseId:         "inbox-lease-1",
+			RequestedAtUnix: 100,
+		},
+	})
+	if err != nil {
+		t.Fatalf("inbox claim: %v", err)
+	}
+	if claimed.Output.GetStatus() != "claimed" || claimed.Output.GetLeaseRef() == "" {
+		t.Fatalf("claim output = %+v", claimed.Output)
+	}
+	if claimed.Output.GetMetadata().GetLeaseExpiresAtUnix() != 130 {
+		t.Fatalf("lease expiry = %d, want 130", claimed.Output.GetMetadata().GetLeaseExpiresAtUnix())
+	}
+	if _, err := ExecuteSignalInboxDecrypt(context.Background(), sdk.TypedStepRequest[*contracts.InboxDecryptConfig, *contracts.InboxDecryptInput]{
+		Config: &contracts.InboxDecryptConfig{StoreRef: "envelopes", IdentityRef: "recipient"},
+		Input: &contracts.InboxDecryptInput{
+			EnvelopeRef: claimed.Output.GetEnvelopeRef(),
+			Principal:   "principal://recipient",
+			CustodyRef:  "custody://recipient/device-1",
+			AuthzRef:    "authz://receive/1",
+		},
+	}); err == nil {
+		t.Fatal("claimed inbox decrypt without lease succeeded")
+	}
+	if _, err := ExecuteSignalInboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.InboxReleaseConfig, *contracts.InboxReleaseInput]{
+		Config: &contracts.InboxReleaseConfig{StoreRef: "envelopes"},
+		Input: &contracts.InboxReleaseInput{
+			EnvelopeRef:     claimed.Output.GetEnvelopeRef(),
+			LeaseRef:        "lease://wrong",
+			ReleasedByRef:   "worker://signal/inbox",
+			LastErrorRef:    "error://temporary/inbox",
+			RequestedAtUnix: 101,
+		},
+	}); err == nil {
+		t.Fatal("inbox release with wrong lease succeeded")
+	}
+	released, err := ExecuteSignalInboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.InboxReleaseConfig, *contracts.InboxReleaseInput]{
+		Config: &contracts.InboxReleaseConfig{StoreRef: "envelopes"},
+		Input: &contracts.InboxReleaseInput{
+			EnvelopeRef:     claimed.Output.GetEnvelopeRef(),
+			LeaseRef:        claimed.Output.GetLeaseRef(),
+			ReleasedByRef:   "worker://signal/inbox",
+			LastErrorRef:    "error://temporary/inbox",
+			RequestedAtUnix: 101,
+		},
+	})
+	if err != nil {
+		t.Fatalf("inbox release: %v", err)
+	}
+	if released.Output.GetStatus() != "received" || released.Output.GetMetadata().GetAttemptCount() != 1 {
+		t.Fatalf("release output = %+v", released.Output)
+	}
+
+	staleClaim, err := ExecuteSignalInboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.InboxClaimConfig, *contracts.InboxClaimInput]{
+		Config: &contracts.InboxClaimConfig{StoreRef: "envelopes", LeaseTtlSeconds: 5},
+		Input: &contracts.InboxClaimInput{
+			EnvelopeRef:     released.Output.GetEnvelopeRef(),
+			ClaimantRef:     "worker://signal/inbox/stale",
+			LeaseId:         "inbox-stale-lease",
+			RequestedAtUnix: 200,
+		},
+	})
+	if err != nil {
+		t.Fatalf("stale fixture claim: %v", err)
+	}
+	if _, err := ExecuteSignalInboxReclaimStale(context.Background(), sdk.TypedStepRequest[*contracts.InboxReclaimStaleConfig, *contracts.InboxReclaimStaleInput]{
+		Config: &contracts.InboxReclaimStaleConfig{StoreRef: "envelopes"},
+		Input: &contracts.InboxReclaimStaleInput{
+			EnvelopeRef:     staleClaim.Output.GetEnvelopeRef(),
+			ReclaimedByRef:  "operator://signal/inbox",
+			ReasonRef:       "reason://worker-crash",
+			RequestedAtUnix: 204,
+		},
+	}); err == nil {
+		t.Fatal("stale reclaim before lease expiry succeeded")
+	}
+	reclaimed, err := ExecuteSignalInboxReclaimStale(context.Background(), sdk.TypedStepRequest[*contracts.InboxReclaimStaleConfig, *contracts.InboxReclaimStaleInput]{
+		Config: &contracts.InboxReclaimStaleConfig{StoreRef: "envelopes"},
+		Input: &contracts.InboxReclaimStaleInput{
+			EnvelopeRef:     staleClaim.Output.GetEnvelopeRef(),
+			ReclaimedByRef:  "operator://signal/inbox",
+			ReasonRef:       "reason://worker-crash",
+			RequestedAtUnix: 206,
+		},
+	})
+	if err != nil {
+		t.Fatalf("stale reclaim: %v", err)
+	}
+	if reclaimed.Output.GetStatus() != "received" || reclaimed.Output.GetMetadata().GetLeaseRef() != "" {
+		t.Fatalf("stale reclaim output = %+v", reclaimed.Output)
+	}
+
+	deadClaim, err := ExecuteSignalInboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.InboxClaimConfig, *contracts.InboxClaimInput]{
+		Config: &contracts.InboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.InboxClaimInput{
+			EnvelopeRef:     reclaimed.Output.GetEnvelopeRef(),
+			ClaimantRef:     "worker://signal/inbox/dead",
+			LeaseId:         "inbox-dead-lease",
+			RequestedAtUnix: 300,
+		},
+	})
+	if err != nil {
+		t.Fatalf("dead claim: %v", err)
+	}
+	dead, err := ExecuteSignalInboxDeadLetter(context.Background(), sdk.TypedStepRequest[*contracts.InboxDeadLetterConfig, *contracts.InboxDeadLetterInput]{
+		Config: &contracts.InboxDeadLetterConfig{StoreRef: "envelopes"},
+		Input: &contracts.InboxDeadLetterInput{
+			EnvelopeRef:       deadClaim.Output.GetEnvelopeRef(),
+			LeaseRef:          deadClaim.Output.GetLeaseRef(),
+			DeadLetteredByRef: "worker://signal/inbox/dead",
+			ReasonRef:         "reason://cannot-decrypt",
+			RequestedAtUnix:   301,
+		},
+	})
+	if err != nil {
+		t.Fatalf("inbox dead letter: %v", err)
+	}
+	if dead.Output.GetStatus() != "dead_lettered" {
+		t.Fatalf("dead output = %+v", dead.Output)
+	}
+	requeued, err := ExecuteSignalInboxRequeue(context.Background(), sdk.TypedStepRequest[*contracts.InboxRequeueConfig, *contracts.InboxRequeueInput]{
+		Config: &contracts.InboxRequeueConfig{StoreRef: "envelopes"},
+		Input: &contracts.InboxRequeueInput{
+			EnvelopeRef:     dead.Output.GetEnvelopeRef(),
+			RequeuedByRef:   "operator://signal/inbox",
+			ReasonRef:       "reason://retry-after-key-restore",
+			RequestedAtUnix: 302,
+		},
+	})
+	if err != nil {
+		t.Fatalf("inbox requeue: %v", err)
+	}
+	if requeued.Output.GetStatus() != "received" || requeued.Output.GetMetadata().GetRequeueCount() != 1 {
+		t.Fatalf("requeue output = %+v", requeued.Output)
+	}
+}
+
+func TestEnvelopeStoreOutboxEnqueueBatchIsAtomicAndIdempotent(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{StoreRef: "envelopes", Backend: "memory"})
+	if err != nil {
+		t.Fatalf("newEnvelopeStoreModule: %v", err)
+	}
+	if err := store.Init(); err != nil {
+		t.Fatalf("store init: %v", err)
+	}
+
+	batch := &contracts.OutboxEnqueueBatchInput{
+		Items: []*contracts.OutboxEnqueueBatchItem{
+			batchEnvelopeItemForTest("batch-a", "principal://alice", "principal://bob", "message://batch/a"),
+			batchEnvelopeItemForTest("batch-b", "principal://alice", "principal://carol", "message://batch/b"),
+		},
+		BatchRef:        "batch://fanout/1",
+		RequestedAtUnix: 500,
+	}
+	enqueued, err := ExecuteSignalOutboxEnqueueBatch(context.Background(), sdk.TypedStepRequest[*contracts.OutboxEnqueueBatchConfig, *contracts.OutboxEnqueueBatchInput]{
+		Config: &contracts.OutboxEnqueueBatchConfig{StoreRef: "envelopes", MaxItems: 10},
+		Input:  batch,
+	})
+	if err != nil {
+		t.Fatalf("batch enqueue: %v", err)
+	}
+	if enqueued.Output.GetEnqueuedCount() != 2 || len(enqueued.Output.GetItems()) != 2 {
+		t.Fatalf("batch output = %+v", enqueued.Output)
+	}
+	retry, err := ExecuteSignalOutboxEnqueueBatch(context.Background(), sdk.TypedStepRequest[*contracts.OutboxEnqueueBatchConfig, *contracts.OutboxEnqueueBatchInput]{
+		Config: &contracts.OutboxEnqueueBatchConfig{StoreRef: "envelopes", MaxItems: 10},
+		Input:  batch,
+	})
+	if err != nil {
+		t.Fatalf("idempotent retry: %v", err)
+	}
+	if retry.Output.GetEnqueuedCount() != 0 || retry.Output.GetExistingCount() != 2 {
+		t.Fatalf("retry output = %+v", retry.Output)
+	}
+	bad := &contracts.OutboxEnqueueBatchInput{
+		Items: []*contracts.OutboxEnqueueBatchItem{
+			batchEnvelopeItemForTest("batch-good", "principal://alice", "principal://dave", "message://batch/good"),
+			{IdempotencyKey: "batch-bad", RecipientRef: "principal://erin"},
+		},
+		BatchRef:        "batch://fanout/bad",
+		RequestedAtUnix: 501,
+	}
+	if _, err := ExecuteSignalOutboxEnqueueBatch(context.Background(), sdk.TypedStepRequest[*contracts.OutboxEnqueueBatchConfig, *contracts.OutboxEnqueueBatchInput]{
+		Config: &contracts.OutboxEnqueueBatchConfig{StoreRef: "envelopes", MaxItems: 10},
+		Input:  bad,
+	}); err == nil {
+		t.Fatal("batch enqueue accepted invalid item")
+	}
+	status, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: "envelopes"},
+		Input:  &contracts.EnvelopeStatusInput{Queue: "outbox", Limit: 20},
+	})
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if status.Output.GetCount() != 2 {
+		t.Fatalf("invalid batch mutated queue, status = %+v", status.Output)
+	}
+	mismatch := &contracts.OutboxEnqueueBatchInput{
+		Items: []*contracts.OutboxEnqueueBatchItem{
+			batchEnvelopeItemForTest("batch-a", "principal://alice", "principal://mallory", "message://batch/a"),
+		},
+		BatchRef:        "batch://fanout/mismatch",
+		RequestedAtUnix: 502,
+	}
+	if _, err := ExecuteSignalOutboxEnqueueBatch(context.Background(), sdk.TypedStepRequest[*contracts.OutboxEnqueueBatchConfig, *contracts.OutboxEnqueueBatchInput]{
+		Config: &contracts.OutboxEnqueueBatchConfig{StoreRef: "envelopes", MaxItems: 10},
+		Input:  mismatch,
+	}); err == nil {
+		t.Fatal("batch enqueue accepted mismatched idempotent retry")
+	}
+}
+
 func enqueueEnvelopeForLifecycleTest(t *testing.T, storeRef, idempotencyKey, ciphertext string) *sdk.TypedStepResult[*contracts.OutboxEnqueueOutput] {
 	t.Helper()
 	enqueued, err := ExecuteSignalOutboxEnqueue(context.Background(), sdk.TypedStepRequest[*contracts.OutboxEnqueueConfig, *contracts.OutboxEnqueueInput]{
@@ -1787,6 +2017,49 @@ func enqueueEnvelopeForLifecycleTest(t *testing.T, storeRef, idempotencyKey, cip
 		t.Fatalf("enqueue lifecycle fixture: %v", err)
 	}
 	return enqueued
+}
+
+func receiveEnvelopeForInboxLifecycleTest(t *testing.T, storeRef, idempotencyKey, ciphertext string) *sdk.TypedStepResult[*contracts.InboxReceiveOutput] {
+	t.Helper()
+	received, err := ExecuteSignalInboxReceive(context.Background(), sdk.TypedStepRequest[*contracts.InboxReceiveConfig, *contracts.InboxReceiveInput]{
+		Config: &contracts.InboxReceiveConfig{StoreRef: storeRef},
+		Input: &contracts.InboxReceiveInput{
+			Envelope: &contracts.SignalEnvelope{
+				SenderId:          "sender@example.test",
+				SenderDeviceId:    1,
+				RecipientId:       "recipient@example.test",
+				RecipientDeviceId: 1,
+				MessageType:       "signal",
+				Ciphertext:        []byte(ciphertext),
+			},
+			RecipientRef:    "principal://recipient",
+			IdempotencyKey:  idempotencyKey,
+			RequestedAtUnix: 99,
+		},
+	})
+	if err != nil {
+		t.Fatalf("receive inbox fixture: %v", err)
+	}
+	return received
+}
+
+func batchEnvelopeItemForTest(idempotencyKey, senderRef, recipientRef, messageRef string) *contracts.OutboxEnqueueBatchItem {
+	return &contracts.OutboxEnqueueBatchItem{
+		Envelope: &contracts.SignalEnvelope{
+			SenderId:          "sender@example.test",
+			SenderDeviceId:    1,
+			RecipientId:       strings.TrimPrefix(recipientRef, "principal://") + "@example.test",
+			RecipientDeviceId: 1,
+			MessageType:       "signal",
+			Ciphertext:        []byte("ciphertext-" + idempotencyKey),
+		},
+		MessageRef:     messageRef,
+		SenderRef:      senderRef,
+		RecipientRef:   recipientRef,
+		CustodyRef:     "custody://sender/device-1",
+		AuthzRef:       "authz://send/" + idempotencyKey,
+		IdempotencyKey: idempotencyKey,
+	}
 }
 
 func deadLetterEnvelopeForRecoveryTest(t *testing.T, storeRef, idempotencyKey, ciphertext string) (*sdk.TypedStepResult[*contracts.OutboxDeadLetterOutput], string) {
