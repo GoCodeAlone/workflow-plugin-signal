@@ -127,6 +127,150 @@ func TestSignalOutboxHandoffRejectsMissingRefs(t *testing.T) {
 	}
 }
 
+func TestSignalTransportAdmitAcceptsValidPayloadIntoInbox(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	t.Setenv("SIGNAL_TRANSPORT_TEST_HMAC", "test-hmac-secret")
+	registerEnvelopeStoreForTransportTest(t)
+	handoff := handoffEnvelopeForTransportTest(t, "admit-valid", 1000, 2000, "SIGNAL_TRANSPORT_TEST_HMAC", true)
+
+	result, err := ExecuteSignalTransportAdmit(context.Background(), sdk.TypedStepRequest[*contracts.TransportAdmitConfig, *contracts.TransportAdmitInput]{
+		Config: &contracts.TransportAdmitConfig{
+			StoreRef:             "envelopes",
+			ExpectedTransportRef: "transport://scenario/http",
+			ExpectedSubjectRef:   "subject://space/general",
+			ExpectedRecipientRef: "principal://recipient",
+			IntegritySecretEnv:   "SIGNAL_TRANSPORT_TEST_HMAC",
+			ProductionPolicy:     true,
+		},
+		Input: &contracts.TransportAdmitInput{
+			TransportPayloadJson: handoff.Output.GetTransportPayloadJson(),
+			RequestedAtUnix:      1001,
+			IdempotencyKey:       "receive-admit-valid",
+		},
+	})
+	if err != nil {
+		t.Fatalf("admit: %v", err)
+	}
+	if result.Output.GetStatus() != "received" {
+		t.Fatalf("admit output = %+v", result.Output)
+	}
+	if result.Output.GetEnvelopeRef() != handoff.Output.GetEnvelopeRef() {
+		t.Fatalf("admit envelope_ref = %q, want %q", result.Output.GetEnvelopeRef(), handoff.Output.GetEnvelopeRef())
+	}
+	store, err := lookupSignalEnvelopeStore("envelopes")
+	if err != nil {
+		t.Fatalf("lookup store: %v", err)
+	}
+	record, err := store.inbox(result.Output.GetEnvelopeRef())
+	if err != nil {
+		t.Fatalf("admitted inbox record missing: %v", err)
+	}
+	if string(record.Envelope.GetCiphertext()) != "ciphertext-only" {
+		t.Fatalf("admitted ciphertext = %q", record.Envelope.GetCiphertext())
+	}
+}
+
+func TestSignalTransportAdmitRejectsInvalidPayloadsWithoutInboxMutation(t *testing.T) {
+	tests := []struct {
+		name          string
+		prepare       func(t *testing.T) *sdk.TypedStepResult[*contracts.OutboxHandoffOutput]
+		mutatePayload func(t *testing.T, payload string) string
+		config        *contracts.TransportAdmitConfig
+		input         *contracts.TransportAdmitInput
+	}{
+		{
+			name:    "route mismatch",
+			prepare: validHandoffForAdmitNegative,
+			config: &contracts.TransportAdmitConfig{
+				StoreRef:             "envelopes",
+				ExpectedTransportRef: "transport://other",
+				ExpectedSubjectRef:   "subject://space/general",
+				ExpectedRecipientRef: "principal://recipient",
+				IntegritySecretEnv:   "SIGNAL_TRANSPORT_TEST_HMAC",
+				ProductionPolicy:     true,
+			},
+		},
+		{
+			name:    "wrong recipient",
+			prepare: validHandoffForAdmitNegative,
+			config: &contracts.TransportAdmitConfig{
+				StoreRef:             "envelopes",
+				ExpectedTransportRef: "transport://scenario/http",
+				ExpectedSubjectRef:   "subject://space/general",
+				ExpectedRecipientRef: "principal://other",
+				IntegritySecretEnv:   "SIGNAL_TRANSPORT_TEST_HMAC",
+				ProductionPolicy:     true,
+			},
+		},
+		{
+			name:    "wrong secret",
+			prepare: validHandoffForAdmitNegative,
+			config: &contracts.TransportAdmitConfig{
+				StoreRef:             "envelopes",
+				ExpectedTransportRef: "transport://scenario/http",
+				ExpectedSubjectRef:   "subject://space/general",
+				ExpectedRecipientRef: "principal://recipient",
+				IntegritySecretEnv:   "SIGNAL_TRANSPORT_BAD_HMAC",
+				ProductionPolicy:     true,
+			},
+		},
+		{
+			name: "expired payload",
+			prepare: func(t *testing.T) *sdk.TypedStepResult[*contracts.OutboxHandoffOutput] {
+				return handoffEnvelopeForTransportTest(t, "admit-expired", 1000, 1001, "SIGNAL_TRANSPORT_TEST_HMAC", true)
+			},
+			config: validAdmitConfig(),
+			input:  &contracts.TransportAdmitInput{RequestedAtUnix: 1002},
+		},
+		{
+			name:    "bad checksum",
+			prepare: validHandoffForAdmitNegative,
+			mutatePayload: func(t *testing.T, payload string) string {
+				t.Helper()
+				return mutateTransportPayloadForTest(t, payload, func(fields map[string]any) {
+					fields["envelope_sha256"] = "bad"
+				})
+			},
+			config: validAdmitConfig(),
+		},
+		{
+			name: "missing production hmac",
+			prepare: func(t *testing.T) *sdk.TypedStepResult[*contracts.OutboxHandoffOutput] {
+				return handoffEnvelopeForTransportTest(t, "admit-missing-hmac", 1000, 2000, "", false)
+			},
+			config: validAdmitConfig(),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Cleanup(resetServiceTestState)
+			t.Setenv("SIGNAL_TRANSPORT_TEST_HMAC", "test-hmac-secret")
+			t.Setenv("SIGNAL_TRANSPORT_BAD_HMAC", "different-secret")
+			registerEnvelopeStoreForTransportTest(t)
+			handoff := tt.prepare(t)
+			payload := handoff.Output.GetTransportPayloadJson()
+			if tt.mutatePayload != nil {
+				payload = tt.mutatePayload(t, payload)
+			}
+			in := tt.input
+			if in == nil {
+				in = &contracts.TransportAdmitInput{RequestedAtUnix: 1001}
+			} else {
+				in = protoCloneTransportAdmitInput(in)
+			}
+			in.TransportPayloadJson = payload
+			_, err := ExecuteSignalTransportAdmit(context.Background(), sdk.TypedStepRequest[*contracts.TransportAdmitConfig, *contracts.TransportAdmitInput]{
+				Config: tt.config,
+				Input:  in,
+			})
+			if err == nil {
+				t.Fatal("admit accepted invalid payload")
+			}
+			assertNoInboxRecordForTransportTest(t, handoff.Output.GetEnvelopeRef())
+		})
+	}
+}
+
 func registerEnvelopeStoreForTransportTest(t *testing.T) {
 	t.Helper()
 	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{
@@ -139,5 +283,94 @@ func registerEnvelopeStoreForTransportTest(t *testing.T) {
 	}
 	if err := store.Init(); err != nil {
 		t.Fatalf("store init: %v", err)
+	}
+}
+
+func handoffEnvelopeForTransportTest(
+	t *testing.T,
+	idempotencyKey string,
+	requestedAtUnix int64,
+	expiresAtUnix int64,
+	integritySecretEnv string,
+	production bool,
+) *sdk.TypedStepResult[*contracts.OutboxHandoffOutput] {
+	t.Helper()
+	enqueued := enqueueEnvelopeForLifecycleTest(t, "envelopes", idempotencyKey, "ciphertext-only")
+	result, err := ExecuteSignalOutboxHandoff(context.Background(), sdk.TypedStepRequest[*contracts.OutboxHandoffConfig, *contracts.OutboxHandoffInput]{
+		Config: &contracts.OutboxHandoffConfig{
+			StoreRef:           "envelopes",
+			TransportRef:       "transport://scenario/http",
+			SubjectRef:         "subject://space/general",
+			IntegritySecretEnv: integritySecretEnv,
+			ProductionPolicy:   production,
+		},
+		Input: &contracts.OutboxHandoffInput{
+			EnvelopeRef:     enqueued.Output.GetEnvelopeRef(),
+			ClaimantRef:     "worker://signal/transport",
+			LeaseId:         idempotencyKey,
+			DeliveryId:      "delivery://" + idempotencyKey,
+			RequestedAtUnix: requestedAtUnix,
+			ExpiresAtUnix:   expiresAtUnix,
+		},
+	})
+	if err != nil {
+		t.Fatalf("handoff fixture: %v", err)
+	}
+	return result
+}
+
+func validHandoffForAdmitNegative(t *testing.T) *sdk.TypedStepResult[*contracts.OutboxHandoffOutput] {
+	t.Helper()
+	return handoffEnvelopeForTransportTest(t, strings.ReplaceAll(t.Name(), "/", "-"), 1000, 2000, "SIGNAL_TRANSPORT_TEST_HMAC", true)
+}
+
+func validAdmitConfig() *contracts.TransportAdmitConfig {
+	return &contracts.TransportAdmitConfig{
+		StoreRef:             "envelopes",
+		ExpectedTransportRef: "transport://scenario/http",
+		ExpectedSubjectRef:   "subject://space/general",
+		ExpectedRecipientRef: "principal://recipient",
+		IntegritySecretEnv:   "SIGNAL_TRANSPORT_TEST_HMAC",
+		ProductionPolicy:     true,
+	}
+}
+
+func mutateTransportPayloadForTest(t *testing.T, payload string, mutate func(map[string]any)) string {
+	t.Helper()
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(payload), &fields); err != nil {
+		t.Fatalf("decode payload: %v", err)
+	}
+	mutate(fields)
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatalf("encode payload: %v", err)
+	}
+	return string(raw)
+}
+
+func assertNoInboxRecordForTransportTest(t *testing.T, envelopeRef string) {
+	t.Helper()
+	store, err := lookupSignalEnvelopeStore("envelopes")
+	if err != nil {
+		t.Fatalf("lookup store: %v", err)
+	}
+	if _, err := store.inbox(envelopeRef); err == nil {
+		t.Fatalf("invalid transport payload created inbox record %q", envelopeRef)
+	}
+}
+
+func protoCloneTransportAdmitInput(in *contracts.TransportAdmitInput) *contracts.TransportAdmitInput {
+	return &contracts.TransportAdmitInput{
+		StoreRef:             in.GetStoreRef(),
+		TransportPayloadJson: in.GetTransportPayloadJson(),
+		TransportEnvelope:    in.GetTransportEnvelope(),
+		ExpectedTransportRef: in.GetExpectedTransportRef(),
+		ExpectedSubjectRef:   in.GetExpectedSubjectRef(),
+		ExpectedRecipientRef: in.GetExpectedRecipientRef(),
+		IdempotencyKey:       in.GetIdempotencyKey(),
+		RequestedAtUnix:      in.GetRequestedAtUnix(),
+		IntegritySecretEnv:   in.GetIntegritySecretEnv(),
+		ProductionPolicy:     in.GetProductionPolicy(),
 	}
 }
