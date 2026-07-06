@@ -3,7 +3,9 @@ package internal
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -277,6 +279,185 @@ func TestEnvelopeStoreOutboxAckAndReleaseLifecycle(t *testing.T) {
 	}
 }
 
+func TestEnvelopeStatusQueriesLifecycleWithoutSensitiveRefs(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{StoreRef: "envelopes", Backend: "memory"})
+	if err != nil {
+		t.Fatalf("newEnvelopeStoreModule: %v", err)
+	}
+	if err := store.Init(); err != nil {
+		t.Fatalf("store init: %v", err)
+	}
+
+	queued := enqueueEnvelopeForLifecycleTest(t, "envelopes", "status-queued", "status-ciphertext-queued")
+	claimed := enqueueEnvelopeForLifecycleTest(t, "envelopes", "status-claimed", "status-ciphertext-claimed")
+	claim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: claimed.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "status-lease",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	releasedRecord := enqueueEnvelopeForLifecycleTest(t, "envelopes", "status-released", "status-ciphertext-released")
+	releasedClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: releasedRecord.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "status-release-lease",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim released fixture: %v", err)
+	}
+	released, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:     releasedClaim.Output.GetEnvelopeRef(),
+			LeaseRef:        releasedClaim.Output.GetLeaseRef(),
+			ReleasedByRef:   "worker://signal/outbox",
+			LastErrorRef:    "temporary raw failure text with credentials",
+			RequestedAtUnix: 300,
+		},
+	})
+	if err != nil {
+		t.Fatalf("release fixture: %v", err)
+	}
+	ackedRecord := enqueueEnvelopeForLifecycleTest(t, "envelopes", "status-acked", "status-ciphertext-acked")
+	ackedClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: ackedRecord.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "status-ack-lease",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim ack fixture: %v", err)
+	}
+	acked, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+		Config: &contracts.OutboxAckConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxAckInput{
+			EnvelopeRef:     ackedClaim.Output.GetEnvelopeRef(),
+			LeaseRef:        ackedClaim.Output.GetLeaseRef(),
+			AckedByRef:      "worker://signal/outbox",
+			RequestedAtUnix: 400,
+		},
+	})
+	if err != nil {
+		t.Fatalf("ack fixture: %v", err)
+	}
+	received, err := ExecuteSignalInboxReceive(context.Background(), sdk.TypedStepRequest[*contracts.InboxReceiveConfig, *contracts.InboxReceiveInput]{
+		Config: &contracts.InboxReceiveConfig{StoreRef: "envelopes"},
+		Input: &contracts.InboxReceiveInput{
+			EnvelopeRef:  "signal-envelope://inbox/status-received",
+			RecipientRef: "principal://recipient",
+			Envelope: &contracts.SignalEnvelope{
+				SenderId:          "sender@example.test",
+				SenderDeviceId:    1,
+				RecipientId:       "recipient@example.test",
+				RecipientDeviceId: 1,
+				MessageType:       "signal",
+				Ciphertext:        []byte("status-ciphertext-inbox"),
+			},
+			RequestedAtUnix: 500,
+		},
+	})
+	if err != nil {
+		t.Fatalf("receive fixture: %v", err)
+	}
+
+	all, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: "envelopes"},
+		Input:  &contracts.EnvelopeStatusInput{Limit: 3},
+	})
+	if err != nil {
+		t.Fatalf("status all: %v", err)
+	}
+	if all.Output.GetCount() != 3 || !all.Output.GetTruncated() {
+		t.Fatalf("status all count=%d truncated=%v", all.Output.GetCount(), all.Output.GetTruncated())
+	}
+	assertStatusOutputDoesNotContain(t, all.Output, "status-ciphertext", "custody://sender/device-1", "authz://send/1", claim.Output.GetLeaseRef(), "temporary raw failure text")
+
+	cases := map[string]struct {
+		input       *contracts.EnvelopeStatusInput
+		wantRef     string
+		wantStatus  string
+		wantQueue   string
+		wantAttempt uint32
+	}{
+		"queued by status": {
+			input:      &contracts.EnvelopeStatusInput{Status: "queued", EnvelopeRef: queued.Output.GetEnvelopeRef()},
+			wantRef:    queued.Output.GetEnvelopeRef(),
+			wantStatus: "queued",
+			wantQueue:  "outbox",
+		},
+		"claimed by sender recipient": {
+			input:      &contracts.EnvelopeStatusInput{Queue: "outbox", Status: "claimed", SenderRef: "principal://sender", RecipientRef: "principal://recipient"},
+			wantRef:    claimed.Output.GetEnvelopeRef(),
+			wantStatus: "claimed",
+			wantQueue:  "outbox",
+		},
+		"released by message": {
+			input:       &contracts.EnvelopeStatusInput{MessageRef: "message://status-released"},
+			wantRef:     released.Output.GetEnvelopeRef(),
+			wantStatus:  "queued",
+			wantQueue:   "outbox",
+			wantAttempt: 1,
+		},
+		"acked by envelope": {
+			input:      &contracts.EnvelopeStatusInput{EnvelopeRef: acked.Output.GetEnvelopeRef()},
+			wantRef:    acked.Output.GetEnvelopeRef(),
+			wantStatus: "acked",
+			wantQueue:  "outbox",
+		},
+		"received inbox": {
+			input:      &contracts.EnvelopeStatusInput{Queue: "inbox", Status: "received", RecipientRef: "principal://recipient"},
+			wantRef:    received.Output.GetEnvelopeRef(),
+			wantStatus: "received",
+			wantQueue:  "inbox",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			out, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+				Config: &contracts.EnvelopeStatusConfig{StoreRef: "envelopes"},
+				Input:  tc.input,
+			})
+			if err != nil {
+				t.Fatalf("status: %v", err)
+			}
+			if out.Output.GetCount() != 1 {
+				t.Fatalf("count = %d, want 1: %+v", out.Output.GetCount(), out.Output.GetItems())
+			}
+			item := out.Output.GetItems()[0]
+			if item.GetEnvelopeRef() != tc.wantRef || item.GetStatus() != tc.wantStatus || item.GetQueue() != tc.wantQueue {
+				t.Fatalf("item = %+v", item)
+			}
+			if item.GetAttemptCount() != tc.wantAttempt {
+				t.Fatalf("attempt count = %d, want %d", item.GetAttemptCount(), tc.wantAttempt)
+			}
+			assertStatusOutputDoesNotContain(t, out.Output, "status-ciphertext", "custody://sender/device-1", "authz://send/1", claim.Output.GetLeaseRef())
+		})
+	}
+
+	errorStatus, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: "envelopes"},
+		Input:  &contracts.EnvelopeStatusInput{EnvelopeRef: released.Output.GetEnvelopeRef()},
+	})
+	if err != nil {
+		t.Fatalf("status released: %v", err)
+	}
+	item := errorStatus.Output.GetItems()[0]
+	if item.GetLastErrorRef() != "" || !item.GetLastErrorRedacted() || item.GetLastErrorRefSha256() != sha256Hex("temporary raw failure text with credentials") {
+		t.Fatalf("unsafe error metadata = %+v", item)
+	}
+}
+
 func TestEnvelopeStoreReleaseRejectsMaxAttempts(t *testing.T) {
 	t.Cleanup(resetServiceTestState)
 	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{StoreRef: "envelopes", Backend: "memory"})
@@ -333,6 +514,195 @@ func TestEnvelopeStoreReleaseRejectsMaxAttempts(t *testing.T) {
 	}
 	if acked.Output.GetStatus() != "acked" {
 		t.Fatalf("ack status = %q", acked.Output.GetStatus())
+	}
+}
+
+func TestEnvelopeStoreDeadLettersOutboxAndReleaseOptIn(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{StoreRef: "envelopes", Backend: "memory"})
+	if err != nil {
+		t.Fatalf("newEnvelopeStoreModule: %v", err)
+	}
+	if err := store.Init(); err != nil {
+		t.Fatalf("store init: %v", err)
+	}
+	enqueued := enqueueEnvelopeForLifecycleTest(t, "envelopes", "dead-letter-explicit", "dead-letter-ciphertext")
+	claim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: enqueued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "dead-letter-lease",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	if _, err := ExecuteSignalOutboxDeadLetter(context.Background(), sdk.TypedStepRequest[*contracts.OutboxDeadLetterConfig, *contracts.OutboxDeadLetterInput]{
+		Config: &contracts.OutboxDeadLetterConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxDeadLetterInput{
+			EnvelopeRef:       claim.Output.GetEnvelopeRef(),
+			LeaseRef:          "lease://wrong",
+			DeadLetteredByRef: "worker://signal/outbox",
+			ReasonRef:         "reason://invalid-route",
+		},
+	}); err == nil {
+		t.Fatal("dead-letter with mismatched lease succeeded")
+	}
+	dead, err := ExecuteSignalOutboxDeadLetter(context.Background(), sdk.TypedStepRequest[*contracts.OutboxDeadLetterConfig, *contracts.OutboxDeadLetterInput]{
+		Config: &contracts.OutboxDeadLetterConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxDeadLetterInput{
+			EnvelopeRef:       claim.Output.GetEnvelopeRef(),
+			LeaseRef:          claim.Output.GetLeaseRef(),
+			DeadLetteredByRef: "worker://signal/outbox",
+			ReasonRef:         "reason://invalid-route",
+			RequestedAtUnix:   600,
+		},
+	})
+	if err != nil {
+		t.Fatalf("dead-letter: %v", err)
+	}
+	if dead.Output.GetStatus() != "dead_lettered" || dead.Output.GetMetadata().GetDeadLetteredAtUnix() != 600 {
+		t.Fatalf("dead-letter output = %+v", dead.Output)
+	}
+	status, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: "envelopes"},
+		Input:  &contracts.EnvelopeStatusInput{EnvelopeRef: dead.Output.GetEnvelopeRef()},
+	})
+	if err != nil {
+		t.Fatalf("status dead-letter: %v", err)
+	}
+	item := status.Output.GetItems()[0]
+	if item.GetReasonRef() != "reason://invalid-route" || item.GetReasonRedacted() || item.GetReasonRefSha256() != "" {
+		t.Fatalf("safe reason metadata = %+v", item)
+	}
+	for name, fn := range map[string]func() error{
+		"claim": func() error {
+			_, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+				Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+				Input: &contracts.OutboxClaimInput{
+					EnvelopeRef: dead.Output.GetEnvelopeRef(),
+					ClaimantRef: "worker://signal/outbox/retry",
+					LeaseId:     "dead-letter-claim",
+				},
+			})
+			return err
+		},
+		"ack": func() error {
+			_, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+				Config: &contracts.OutboxAckConfig{StoreRef: "envelopes"},
+				Input: &contracts.OutboxAckInput{
+					EnvelopeRef: dead.Output.GetEnvelopeRef(),
+					LeaseRef:    claim.Output.GetLeaseRef(),
+					AckedByRef:  "worker://signal/outbox",
+				},
+			})
+			return err
+		},
+		"release": func() error {
+			_, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+				Config: &contracts.OutboxReleaseConfig{StoreRef: "envelopes"},
+				Input: &contracts.OutboxReleaseInput{
+					EnvelopeRef:   dead.Output.GetEnvelopeRef(),
+					LeaseRef:      claim.Output.GetLeaseRef(),
+					ReleasedByRef: "worker://signal/outbox",
+				},
+			})
+			return err
+		},
+		"handoff": func() error {
+			_, err := ExecuteSignalOutboxHandoff(context.Background(), sdk.TypedStepRequest[*contracts.OutboxHandoffConfig, *contracts.OutboxHandoffInput]{
+				Config: &contracts.OutboxHandoffConfig{StoreRef: "envelopes"},
+				Input: &contracts.OutboxHandoffInput{
+					EnvelopeRef:  dead.Output.GetEnvelopeRef(),
+					ClaimantRef:  "worker://signal/outbox/handoff",
+					TransportRef: "transport://signal/local",
+					SubjectRef:   "subject://recipient",
+				},
+			})
+			return err
+		},
+	} {
+		t.Run("dead-letter rejects "+name, func(t *testing.T) {
+			if err := fn(); err == nil {
+				t.Fatalf("%s after dead-letter succeeded", name)
+			}
+		})
+	}
+
+	maxDefault := enqueueEnvelopeForLifecycleTest(t, "envelopes", "dead-letter-default-max", "dead-letter-default")
+	maxDefaultClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: maxDefault.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "dead-letter-default-max",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim default max fixture: %v", err)
+	}
+	if _, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:   maxDefaultClaim.Output.GetEnvelopeRef(),
+			LeaseRef:      maxDefaultClaim.Output.GetLeaseRef(),
+			ReleasedByRef: "worker://signal/outbox",
+			MaxAttempts:   1,
+		},
+	}); err == nil {
+		t.Fatal("default max-attempt release succeeded")
+	}
+	defaultStatus, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: "envelopes"},
+		Input:  &contracts.EnvelopeStatusInput{EnvelopeRef: maxDefaultClaim.Output.GetEnvelopeRef()},
+	})
+	if err != nil {
+		t.Fatalf("status default max: %v", err)
+	}
+	if got := defaultStatus.Output.GetItems()[0].GetStatus(); got != "claimed" {
+		t.Fatalf("default max status = %q, want claimed", got)
+	}
+
+	maxOptIn := enqueueEnvelopeForLifecycleTest(t, "envelopes", "dead-letter-opt-in-max", "dead-letter-opt-in")
+	maxOptInClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: maxOptIn.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "dead-letter-opt-in-max",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim opt-in max fixture: %v", err)
+	}
+	optIn, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: "envelopes", DeadLetterOnMaxAttempts: true},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:     maxOptInClaim.Output.GetEnvelopeRef(),
+			LeaseRef:        maxOptInClaim.Output.GetLeaseRef(),
+			ReleasedByRef:   "worker://signal/outbox",
+			LastErrorRef:    "raw failure body",
+			MaxAttempts:     1,
+			RequestedAtUnix: 700,
+		},
+	})
+	if err != nil {
+		t.Fatalf("opt-in max release: %v", err)
+	}
+	if optIn.Output.GetStatus() != "dead_lettered" || optIn.Output.GetMetadata().GetDeadLetteredAtUnix() != 700 {
+		t.Fatalf("opt-in output = %+v", optIn.Output)
+	}
+	optInStatus, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: "envelopes"},
+		Input:  &contracts.EnvelopeStatusInput{EnvelopeRef: optIn.Output.GetEnvelopeRef()},
+	})
+	if err != nil {
+		t.Fatalf("status opt-in max: %v", err)
+	}
+	optInItem := optInStatus.Output.GetItems()[0]
+	if !optInItem.GetLastErrorRedacted() || optInItem.GetLastErrorRefSha256() != sha256Hex("raw failure body") {
+		t.Fatalf("opt-in error metadata = %+v", optInItem)
 	}
 }
 
@@ -1046,6 +1416,24 @@ func assertObjectEnvelopeStoreDoesNotContain(t *testing.T, storagePath string, d
 	if !strings.Contains(string(raw), `"backend": "object_store"`) || !strings.Contains(string(raw), `"checksum": "sha256:`) {
 		t.Fatalf("object envelope snapshot missing backend/checksum metadata: %s", raw)
 	}
+}
+
+func assertStatusOutputDoesNotContain(t *testing.T, output *contracts.EnvelopeStatusOutput, disallowed ...string) {
+	t.Helper()
+	raw, err := json.Marshal(output)
+	if err != nil {
+		t.Fatalf("marshal status output: %v", err)
+	}
+	for _, value := range disallowed {
+		if strings.Contains(string(raw), value) {
+			t.Fatalf("status output exposed %q: %s", value, raw)
+		}
+	}
+}
+
+func sha256Hex(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }
 
 type envelopeHTTPStoreFake struct {
