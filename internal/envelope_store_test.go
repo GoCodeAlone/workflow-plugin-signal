@@ -731,8 +731,8 @@ func TestEnvelopeStoreRequeuesDeadLetteredOutbox(t *testing.T) {
 		Config: &contracts.OutboxRequeueConfig{StoreRef: "envelopes"},
 		Input: &contracts.OutboxRequeueInput{
 			EnvelopeRef:     dead.Output.GetEnvelopeRef(),
-			RequeuedByRef:   "operator://signal/retry",
-			ReasonRef:       "reason://operator/retry",
+			RequeuedByRef:   " operator://signal/retry ",
+			ReasonRef:       " reason://operator/retry ",
 			RequestedAtUnix: 800,
 			ClearLastError:  true,
 		},
@@ -752,6 +752,9 @@ func TestEnvelopeStoreRequeuesDeadLetteredOutbox(t *testing.T) {
 	}
 	if metadata.GetLastRequeuedByRef() != "operator://signal/retry" || metadata.GetLastRequeueReasonRef() != "reason://operator/retry" {
 		t.Fatalf("requeue refs = %+v", metadata)
+	}
+	if metadata.GetReasonRef() != "" || metadata.GetReasonRefSha256() != "" || metadata.GetReasonRedacted() {
+		t.Fatalf("requeue leaked stale dead-letter reason = %+v", metadata)
 	}
 	if metadata.GetLastErrorRef() != "" {
 		t.Fatalf("requeue clear_last_error left last_error_ref = %+v", metadata)
@@ -782,6 +785,9 @@ func TestEnvelopeStoreRequeuesDeadLetteredOutbox(t *testing.T) {
 	}
 	if claim.Output.GetMetadata().GetRequeueCount() != 1 || claim.Output.GetMetadata().GetAttemptCount() != 1 {
 		t.Fatalf("claim after requeue metadata = %+v", claim.Output.GetMetadata())
+	}
+	if claim.Output.GetMetadata().GetReasonRef() != "" {
+		t.Fatalf("claim after requeue kept stale reason = %+v", claim.Output.GetMetadata())
 	}
 	acked, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
 		Config: &contracts.OutboxAckConfig{StoreRef: "envelopes"},
@@ -881,6 +887,20 @@ func TestEnvelopeStorePurgesTerminalRecordsWithPreview(t *testing.T) {
 		t.Fatalf("preview output = %+v", preview.Output)
 	}
 	assertStatusContainsEnvelope(t, "sqlite-envelopes", dead.Output.GetEnvelopeRef())
+
+	limitedPreview, err := ExecuteSignalEnvelopePurge(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput]{
+		Config: &contracts.EnvelopePurgeConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.EnvelopePurgeInput{
+			Limit:     1,
+			ReasonRef: "reason://retention/limited-preview",
+		},
+	})
+	if err != nil {
+		t.Fatalf("limited purge preview: %v", err)
+	}
+	if limitedPreview.Output.GetMatchedCount() != 3 || len(limitedPreview.Output.GetItems()) != 1 || limitedPreview.Output.GetPurgedCount() != 0 {
+		t.Fatalf("limited preview output = %+v", limitedPreview.Output)
+	}
 
 	if _, err := ExecuteSignalEnvelopePurge(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput]{
 		Config: &contracts.EnvelopePurgeConfig{StoreRef: "sqlite-envelopes"},

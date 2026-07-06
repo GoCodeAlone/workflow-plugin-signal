@@ -201,7 +201,7 @@ func ExecuteSignalEnvelopePurge(
 	if err != nil {
 		return nil, err
 	}
-	items, _, err := store.purge(input)
+	items, matchedCount, _, err := store.purge(input)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func ExecuteSignalEnvelopePurge(
 	return &sdk.TypedStepResult[*contracts.EnvelopePurgeOutput]{
 		Output: &contracts.EnvelopePurgeOutput{
 			Items:        items,
-			MatchedCount: uint32(len(items)),
+			MatchedCount: uint32(matchedCount),
 			PurgedCount:  purgedCount,
 			Preview:      !input.GetExecutePurge(),
 			PurgeRef:     "signal-envelope-purge://" + sanitizeEnvelopeRefPart(input.GetStoreRef()),

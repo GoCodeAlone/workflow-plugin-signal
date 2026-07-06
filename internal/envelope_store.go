@@ -459,10 +459,12 @@ func (s *envelopeStore) requeueOutbox(in *contracts.OutboxRequeueInput) (*envelo
 	if in.GetEnvelopeRef() == "" {
 		return nil, fmt.Errorf("signal outbox requeue: envelope_ref is required")
 	}
-	if err := requireShapedEnvelopeOperatorRef("signal outbox requeue", "requeued_by_ref", in.GetRequeuedByRef()); err != nil {
+	requeuedByRef := strings.TrimSpace(in.GetRequeuedByRef())
+	reasonRef := strings.TrimSpace(in.GetReasonRef())
+	if err := requireShapedEnvelopeOperatorRef("signal outbox requeue", "requeued_by_ref", requeuedByRef); err != nil {
 		return nil, err
 	}
-	if err := requireShapedEnvelopeOperatorRef("signal outbox requeue", "reason_ref", in.GetReasonRef()); err != nil {
+	if err := requireShapedEnvelopeOperatorRef("signal outbox requeue", "reason_ref", reasonRef); err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
@@ -481,13 +483,14 @@ func (s *envelopeStore) requeueOutbox(in *contracts.OutboxRequeueInput) (*envelo
 	record.DeadLetteredAtUnix = 0
 	record.DeadLetteredByRef = ""
 	record.ReleasedAtUnix = 0
+	record.ReasonRef = ""
 	if in.GetClearLastError() {
 		record.LastErrorRef = ""
 	}
 	record.RequeueCount++
 	record.LastRequeuedAtUnix = envelopeUnixTime(in.GetRequestedAtUnix())
-	record.LastRequeuedByRef = in.GetRequeuedByRef()
-	record.LastRequeueReason = in.GetReasonRef()
+	record.LastRequeuedByRef = requeuedByRef
+	record.LastRequeueReason = reasonRef
 	if err := s.persistLocked(); err != nil {
 		s.state.Outbox[in.GetEnvelopeRef()] = before
 		return nil, err
@@ -548,20 +551,20 @@ func (s *envelopeStore) status(in *contracts.EnvelopeStatusInput) ([]*contracts.
 	return items, truncated, nil
 }
 
-func (s *envelopeStore) purge(in *contracts.EnvelopePurgeInput) ([]*contracts.EnvelopePurgeItem, bool, error) {
+func (s *envelopeStore) purge(in *contracts.EnvelopePurgeInput) ([]*contracts.EnvelopePurgeItem, int, bool, error) {
 	if in == nil {
 		in = &contracts.EnvelopePurgeInput{}
 	}
 	execute := in.GetExecutePurge()
 	if execute {
 		if err := requireShapedEnvelopeOperatorRef("signal envelope purge", "purged_by_ref", in.GetPurgedByRef()); err != nil {
-			return nil, false, err
+			return nil, 0, false, err
 		}
 		if err := requireShapedEnvelopeOperatorRef("signal envelope purge", "reason_ref", in.GetReasonRef()); err != nil {
-			return nil, false, err
+			return nil, 0, false, err
 		}
 		if in.GetStatus() != "" && !isTerminalEnvelopePurgeStatus(in.GetQueue(), in.GetStatus()) {
-			return nil, false, fmt.Errorf("signal envelope purge: status %q is not terminal", in.GetStatus())
+			return nil, 0, false, fmt.Errorf("signal envelope purge: status %q is not terminal", in.GetStatus())
 		}
 	}
 	limit := int(in.GetLimit())
@@ -592,7 +595,7 @@ func (s *envelopeStore) purge(in *contracts.EnvelopePurgeInput) ([]*contracts.En
 	case "inbox":
 		add(s.state.Inbox)
 	default:
-		return nil, false, fmt.Errorf("signal envelope purge: unsupported queue %q", in.GetQueue())
+		return nil, 0, false, fmt.Errorf("signal envelope purge: unsupported queue %q", in.GetQueue())
 	}
 	if in.GetQueue() == "" {
 		add(s.state.Inbox)
@@ -604,7 +607,8 @@ func (s *envelopeStore) purge(in *contracts.EnvelopePurgeInput) ([]*contracts.En
 		}
 		return candidates[i].record.EnvelopeRef < candidates[j].record.EnvelopeRef
 	})
-	truncated := len(candidates) > limit
+	matchedCount := len(candidates)
+	truncated := matchedCount > limit
 	if truncated {
 		candidates = candidates[:limit]
 	}
@@ -619,10 +623,10 @@ func (s *envelopeStore) purge(in *contracts.EnvelopePurgeInput) ([]*contracts.En
 		}
 		if err := s.persistLocked(); err != nil {
 			s.state = before
-			return nil, false, err
+			return nil, 0, false, err
 		}
 	}
-	return items, truncated, nil
+	return items, matchedCount, truncated, nil
 }
 
 func (s *envelopeStore) receiveInbox(in *contracts.InboxReceiveInput) (*envelopeRecord, error) {
