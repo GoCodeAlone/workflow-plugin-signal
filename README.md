@@ -159,12 +159,18 @@ queue, or transport encrypted data. `step.signal_trust_policy_check_batch`
 applies the same decision rules to multiple trust refs and returns redacted per
 recipient decisions plus aggregate allowed/denied counts and a batch policy ref.
 These gates can enforce required record refs, allowed last statuses, max
-observed age, and explicit legacy-record opt-in. Denied policy checks fail
-closed by default; `report_only` returns denial metadata for audit/routing
-flows without running downstream send steps. This is a stored-state gate, not
-fresh key verification: apps should still run `step.signal_trust_observe` with
-current identity evidence before policy checks when they need to detect key
-changes. These primitives store public trust
+observed age, explicit legacy-record opt-in, or a named `policy_profile`.
+Profiles are compact presets for common application boundaries: `allow_new`
+and `default` keep existing TOFU behavior, `established_only` admits only
+trusted/reset records, `fresh_30d` adds a 30-day last-observed freshness gate,
+and `reset_only` admits only reset-approved records. Explicit
+`allowed_last_statuses` or nonzero `max_last_observed_age_seconds` override the
+profile defaults at their normal config/input/subject scope. Unknown profiles
+fail closed. Denied policy checks fail closed by default; `report_only` returns
+denial metadata for audit/routing flows without running downstream send steps.
+This is a stored-state gate, not fresh key verification: apps should still run
+`step.signal_trust_observe` with current identity evidence before policy checks
+when they need to detect key changes. These primitives store public trust
 evidence and refs only; they do not contact the official Signal service, link
 devices, register accounts, send or receive service messages, or interact with
 the official Signal app.

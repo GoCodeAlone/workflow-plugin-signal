@@ -193,6 +193,7 @@ message SignalTrustPolicyCheckConfig {
   uint32 max_last_observed_age_seconds = 3;
   bool allow_legacy_record = 4;
   bool report_only = 5;
+  string policy_profile = 6;
 }
 
 message SignalTrustPolicyCheckInput {
@@ -203,6 +204,7 @@ message SignalTrustPolicyCheckInput {
   uint32 max_last_observed_age_seconds = 5;
   bool allow_legacy_record = 6;
   bool report_only = 7;
+  string policy_profile = 8;
 }
 
 message SignalTrustPolicyCheckOutput {
@@ -214,6 +216,7 @@ message SignalTrustPolicyCheckOutput {
   string last_status = 6;
   int64 last_observed_at_unix = 7;
   string policy_ref = 8;
+  string policy_profile = 9;
 }
 
 message SignalTrustPolicyCheckBatchConfig {
@@ -222,6 +225,7 @@ message SignalTrustPolicyCheckBatchConfig {
   uint32 max_last_observed_age_seconds = 3;
   bool allow_legacy_record = 4;
   bool report_only = 5;
+  string policy_profile = 6;
 }
 
 message SignalTrustPolicySubject {
@@ -230,6 +234,7 @@ message SignalTrustPolicySubject {
   repeated string allowed_last_statuses = 3;
   uint32 max_last_observed_age_seconds = 4;
   bool allow_legacy_record = 5;
+  string policy_profile = 6;
 }
 
 message SignalTrustPolicyDecision {
@@ -241,6 +246,7 @@ message SignalTrustPolicyDecision {
   string last_status = 6;
   int64 last_observed_at_unix = 7;
   string policy_ref = 8;
+  string policy_profile = 9;
 }
 
 message SignalTrustPolicyCheckBatchInput {
@@ -250,6 +256,7 @@ message SignalTrustPolicyCheckBatchInput {
   uint32 max_last_observed_age_seconds = 4;
   bool allow_legacy_record = 5;
   bool report_only = 6;
+  string policy_profile = 7;
 }
 
 message SignalTrustPolicyCheckBatchOutput {
@@ -258,6 +265,7 @@ message SignalTrustPolicyCheckBatchOutput {
   uint32 allowed_count = 3;
   uint32 denied_count = 4;
   string batch_policy_ref = 5;
+  string policy_profile = 6;
 }
 
 message SessionPrepareConfig {

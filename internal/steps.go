@@ -277,12 +277,22 @@ func ExecuteSignalTrustPolicyCheck(
 	if len(allowedStatuses) == 0 {
 		allowedStatuses = req.Config.GetAllowedLastStatuses()
 	}
+	maxAge := firstNonZero(req.Input.GetMaxLastObservedAgeSeconds(), req.Config.GetMaxLastObservedAgeSeconds())
+	allowedStatuses, maxAge, policyProfile, err := resolveSignalTrustPolicyProfile(
+		firstNonEmpty(req.Input.GetPolicyProfile(), req.Config.GetPolicyProfile()),
+		allowedStatuses,
+		maxAge,
+	)
+	if err != nil {
+		return nil, err
+	}
 	result, err := store.policyCheck(signalTrustPolicyCheckRequest{
 		trustRef:                  req.Input.GetTrustRef(),
 		requiredRecordRef:         req.Input.GetRequiredRecordRef(),
 		allowedLastStatuses:       allowedStatuses,
-		maxLastObservedAgeSeconds: firstNonZero(req.Input.GetMaxLastObservedAgeSeconds(), req.Config.GetMaxLastObservedAgeSeconds()),
+		maxLastObservedAgeSeconds: maxAge,
 		allowLegacyRecord:         req.Input.GetAllowLegacyRecord() || req.Config.GetAllowLegacyRecord(),
+		policyProfile:             policyProfile,
 	})
 	if err != nil {
 		return nil, err
@@ -293,6 +303,7 @@ func ExecuteSignalTrustPolicyCheck(
 		TrustRef:           req.Input.GetTrustRef(),
 		LastObservedAtUnix: result.lastObservedAtUnix,
 		PolicyRef:          result.policyRef,
+		PolicyProfile:      result.policyProfile,
 	}
 	if result.record != nil {
 		output.TrustRef = result.record.TrustRef
@@ -335,6 +346,11 @@ func ExecuteSignalTrustPolicyCheckBatch(
 	}
 	defaultMaxAge := firstNonZero(req.Input.GetMaxLastObservedAgeSeconds(), req.Config.GetMaxLastObservedAgeSeconds())
 	defaultAllowLegacy := req.Input.GetAllowLegacyRecord() || req.Config.GetAllowLegacyRecord()
+	defaultProfile := firstNonEmpty(req.Input.GetPolicyProfile(), req.Config.GetPolicyProfile())
+	_, _, outputPolicyProfile, err := resolveSignalTrustPolicyProfile(defaultProfile, defaultAllowedStatuses, defaultMaxAge)
+	if err != nil {
+		return nil, err
+	}
 
 	checks := make([]signalTrustPolicyCheckRequest, 0, len(req.Input.GetSubjects()))
 	for i, subject := range req.Input.GetSubjects() {
@@ -345,12 +361,18 @@ func ExecuteSignalTrustPolicyCheckBatch(
 		if len(allowedStatuses) == 0 {
 			allowedStatuses = defaultAllowedStatuses
 		}
+		maxAge := firstNonZero(subject.GetMaxLastObservedAgeSeconds(), defaultMaxAge)
+		allowedStatuses, maxAge, policyProfile, err := resolveSignalTrustPolicyProfile(firstNonEmpty(subject.GetPolicyProfile(), defaultProfile), allowedStatuses, maxAge)
+		if err != nil {
+			return nil, err
+		}
 		checks = append(checks, signalTrustPolicyCheckRequest{
 			trustRef:                  subject.GetTrustRef(),
 			requiredRecordRef:         subject.GetRequiredRecordRef(),
 			allowedLastStatuses:       allowedStatuses,
-			maxLastObservedAgeSeconds: firstNonZero(subject.GetMaxLastObservedAgeSeconds(), defaultMaxAge),
+			maxLastObservedAgeSeconds: maxAge,
 			allowLegacyRecord:         subject.GetAllowLegacyRecord() || defaultAllowLegacy,
+			policyProfile:             policyProfile,
 		})
 	}
 	results, err := store.policyCheckBatch(checks)
@@ -359,8 +381,9 @@ func ExecuteSignalTrustPolicyCheckBatch(
 	}
 
 	output := &contracts.SignalTrustPolicyCheckBatchOutput{
-		AllAllowed: true,
-		Decisions:  make([]*contracts.SignalTrustPolicyDecision, 0, len(results)),
+		AllAllowed:    true,
+		Decisions:     make([]*contracts.SignalTrustPolicyDecision, 0, len(results)),
+		PolicyProfile: outputPolicyProfile,
 	}
 	var firstDenial *contracts.SignalTrustPolicyDecision
 	for _, result := range results {
@@ -390,6 +413,7 @@ func signalTrustPolicyDecisionOutput(result *signalTrustPolicyCheckResult) *cont
 		TrustRef:           result.trustRef,
 		LastObservedAtUnix: result.lastObservedAtUnix,
 		PolicyRef:          result.policyRef,
+		PolicyProfile:      result.policyProfile,
 	}
 	if result.record != nil {
 		output.TrustRef = result.record.TrustRef
@@ -400,6 +424,37 @@ func signalTrustPolicyDecisionOutput(result *signalTrustPolicyCheckResult) *cont
 		output.LastStatus = result.lastEvent.Status
 	}
 	return output
+}
+
+func resolveSignalTrustPolicyProfile(profile string, explicitAllowedStatuses []string, explicitMaxAge uint32) ([]string, uint32, string, error) {
+	profile = strings.ToLower(strings.TrimSpace(profile))
+	if profile == "" || profile == signalTrustPolicyProfileDefault {
+		profile = signalTrustPolicyProfileAllowNew
+	}
+
+	var profileStatuses []string
+	maxAge := uint32(0)
+	switch profile {
+	case signalTrustPolicyProfileAllowNew:
+		profileStatuses = defaultSignalTrustPolicyAllowedStatuses
+	case signalTrustPolicyProfileEstablishedOnly:
+		profileStatuses = []string{signalTrustStatusTrusted, signalTrustStatusReset}
+	case signalTrustPolicyProfileFresh30D:
+		profileStatuses = defaultSignalTrustPolicyAllowedStatuses
+		maxAge = signalTrustPolicyFresh30DMaxAgeSeconds
+	case signalTrustPolicyProfileResetOnly:
+		profileStatuses = []string{signalTrustStatusReset}
+	default:
+		return nil, 0, "", fmt.Errorf("signal trust policy check: unsupported trust policy profile %q", safeSignalTrustRefForError(profile))
+	}
+
+	if len(explicitAllowedStatuses) > 0 {
+		profileStatuses = explicitAllowedStatuses
+	}
+	if explicitMaxAge > 0 {
+		maxAge = explicitMaxAge
+	}
+	return append([]string(nil), profileStatuses...), maxAge, profile, nil
 }
 
 func matchSignalTrustExpected(policy, display, scannableHex, expectedDisplay, expectedScannableHex string) (bool, bool, error) {

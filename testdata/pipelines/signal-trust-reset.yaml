@@ -123,10 +123,7 @@ pipelines:
         type: step.signal_trust_policy_check
         config:
           store_ref: trust_store
-          allowed_last_statuses:
-            - trusted
-            - reset
-            - new_trust
+          policy_profile: established_only
       - name: batch_policy_input
         type: step.set
         config:
@@ -138,10 +135,7 @@ pipelines:
         type: step.signal_trust_policy_check_batch
         config:
           store_ref: trust_store
-          allowed_last_statuses:
-            - trusted
-            - reset
-            - new_trust
+          policy_profile: established_only
       - name: batch_report_input
         type: step.set
         config:
@@ -155,10 +149,7 @@ pipelines:
         config:
           store_ref: trust_store
           report_only: true
-          allowed_last_statuses:
-            - trusted
-            - reset
-            - new_trust
+          policy_profile: established_only
       - name: summary
         type: step.set
         config:
@@ -170,7 +161,9 @@ pipelines:
             history_count: "{{ index .steps \"trust_history\" \"count\" }}"
             policy_allowed: "{{ index .steps \"trust_policy\" \"allowed\" }}"
             policy_reason: "{{ index .steps \"trust_policy\" \"reason\" }}"
+            policy_profile: "{{ index .steps \"trust_policy\" \"policy_profile\" }}"
             batch_policy_allowed: "{{ index .steps \"batch_trust_policy\" \"all_allowed\" }}"
             batch_policy_count: "{{ index .steps \"batch_trust_policy\" \"allowed_count\" }}"
+            batch_policy_profile: "{{ index .steps \"batch_trust_policy\" \"policy_profile\" }}"
             batch_report_denied: "{{ index .steps \"batch_trust_policy_report\" \"denied_count\" }}"
     on_error: stop
