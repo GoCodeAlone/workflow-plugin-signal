@@ -3,10 +3,16 @@ package internal
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +27,12 @@ const (
 	envelopeStoreBackendMemory    = "memory"
 	envelopeStoreBackendLocalFile = "local_file"
 	envelopeStoreBackendSQLite    = "sqlite"
+	envelopeStoreBackendObject    = "object_store"
+	envelopeStoreBackendHTTP      = "http"
+	envelopeStoreSchemaVersion    = 1
+
+	defaultEnvelopeStoreHTTPTimeout = 5 * time.Second
+	maxEnvelopeStoreHTTPTimeout     = 60 * time.Second
 )
 
 type envelopeStoreModule struct {
@@ -35,6 +47,43 @@ type envelopeStore struct {
 	config *contracts.EnvelopeStoreConfig
 	state  envelopeStoreState
 	db     *sql.DB
+
+	endpointURL    *url.URL
+	authHeaderName string
+	authHeaderEnv  string
+	httpClient     *http.Client
+	generationRef  string
+}
+
+type envelopeStorePersistedSnapshot struct {
+	SchemaVersion int                `json:"schema_version"`
+	StoreRef      string             `json:"store_ref"`
+	Checksum      string             `json:"checksum"`
+	State         envelopeStoreState `json:"state"`
+}
+
+type envelopeStoreObject struct {
+	SchemaVersion int                             `json:"schema_version"`
+	Backend       string                          `json:"backend"`
+	StoreRef      string                          `json:"store_ref"`
+	Snapshot      *envelopeStorePersistedSnapshot `json:"snapshot"`
+}
+
+type envelopeStoreHTTPSnapshotResponse struct {
+	Status        string                          `json:"status"`
+	GenerationRef string                          `json:"generation_ref"`
+	Snapshot      *envelopeStorePersistedSnapshot `json:"snapshot,omitempty"`
+}
+
+type envelopeStoreHTTPPersistRequest struct {
+	StoreRef              string                          `json:"store_ref"`
+	PreviousGenerationRef string                          `json:"previous_generation_ref"`
+	Snapshot              *envelopeStorePersistedSnapshot `json:"snapshot"`
+}
+
+type envelopeStoreHTTPPersistResponse struct {
+	Status        string `json:"status"`
+	GenerationRef string `json:"generation_ref"`
 }
 
 type envelopeStoreState struct {
@@ -101,6 +150,20 @@ func newEnvelopeStoreModule(name string, cfg *contracts.EnvelopeStoreConfig) (*e
 		if productionPolicyMode(cfg.GetPolicyMode()) {
 			return nil, fmt.Errorf("signal envelope store: production policy rejects sqlite backend")
 		}
+	case envelopeStoreBackendObject:
+		if !cfg.GetAllowObjectStoreBackend() {
+			return nil, fmt.Errorf("signal envelope store: object_store backend requires allow_object_store_backend")
+		}
+		if cfg.GetStoragePath() == "" {
+			return nil, fmt.Errorf("signal envelope store: storage_path is required")
+		}
+		if productionPolicyMode(cfg.GetPolicyMode()) {
+			return nil, fmt.Errorf("signal envelope store: production policy rejects object_store backend")
+		}
+	case envelopeStoreBackendHTTP:
+		if _, _, err := envelopeStoreHTTPConfig(cfg); err != nil {
+			return nil, fmt.Errorf("signal envelope store: %w", err)
+		}
 	default:
 		return nil, fmt.Errorf("signal envelope store: unsupported backend %q", backend)
 	}
@@ -127,6 +190,24 @@ func (m *envelopeStoreModule) Init() error {
 		}
 		if err := store.loadSQLite(); err != nil {
 			_ = store.close()
+			return err
+		}
+	}
+	if m.config.GetBackend() == envelopeStoreBackendObject {
+		if err := store.loadObjectStore(); err != nil {
+			return err
+		}
+	}
+	if m.config.GetBackend() == envelopeStoreBackendHTTP {
+		endpoint, client, err := envelopeStoreHTTPConfig(m.config)
+		if err != nil {
+			return fmt.Errorf("signal envelope store: %w", err)
+		}
+		store.endpointURL = endpoint
+		store.httpClient = client
+		store.authHeaderName = strings.TrimSpace(m.config.GetAuthHeaderName())
+		store.authHeaderEnv = strings.TrimSpace(m.config.GetAuthHeaderEnv())
+		if err := store.loadHTTP(context.Background()); err != nil {
 			return err
 		}
 	}
@@ -436,6 +517,135 @@ func (s *envelopeStore) loadSQLite() error {
 	return nil
 }
 
+func (s *envelopeStore) loadObjectStore() error {
+	root := filepath.Join(s.config.GetStoragePath(), "envelopes")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return fmt.Errorf("signal envelope store: create object store dir: %w", err)
+	}
+	var loaded bool
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || entry.Name() != "snapshot.json" {
+			return nil
+		}
+		object, err := s.readObjectStoreSnapshot(path)
+		if err != nil {
+			return err
+		}
+		if object.StoreRef != s.storeRef() {
+			return nil
+		}
+		if path != s.objectStoreSnapshotPath() {
+			return fmt.Errorf("signal envelope store: object key mismatch for %q", safeEnvelopeStoreRefForError(s.storeRef()))
+		}
+		if loaded {
+			return fmt.Errorf("signal envelope store: object store contains duplicate snapshot for %q", safeEnvelopeStoreRefForError(s.storeRef()))
+		}
+		if object.Snapshot == nil {
+			return fmt.Errorf("signal envelope store: object snapshot is required")
+		}
+		if err := s.applySnapshot(*object.Snapshot); err != nil {
+			return err
+		}
+		loaded = true
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("signal envelope store: read object store: %w", err)
+	}
+	return nil
+}
+
+func (s *envelopeStore) loadHTTP(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.httpSnapshotURL(), nil)
+	if err != nil {
+		return fmt.Errorf("signal envelope store: build http load request: %w", err)
+	}
+	if err := s.authorizeHTTPRequest(req); err != nil {
+		return fmt.Errorf("signal envelope store: %w", err)
+	}
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("signal envelope store: http load snapshot: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return fmt.Errorf("signal envelope store: read http snapshot: %w", err)
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("signal envelope store: http load snapshot status %d", resp.StatusCode)
+	}
+	var out envelopeStoreHTTPSnapshotResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return fmt.Errorf("signal envelope store: decode http snapshot: %w", err)
+	}
+	switch out.Status {
+	case "", "ok":
+		if out.Snapshot == nil {
+			if out.Status == "" {
+				return fmt.Errorf("signal envelope store: http snapshot is required")
+			}
+			return fmt.Errorf("signal envelope store: http snapshot status ok without snapshot")
+		}
+		if err := s.applySnapshot(*out.Snapshot); err != nil {
+			return err
+		}
+		s.generationRef = out.GenerationRef
+		return nil
+	case "not_found":
+		s.generationRef = out.GenerationRef
+		return nil
+	default:
+		return fmt.Errorf("signal envelope store: http snapshot status %q", out.Status)
+	}
+}
+
+func (s *envelopeStore) readObjectStoreSnapshot(path string) (*envelopeStoreObject, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("signal envelope store: read object %q: %w", filepath.Base(path), err)
+	}
+	var object envelopeStoreObject
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return nil, fmt.Errorf("signal envelope store: decode object %q: %w", filepath.Base(path), err)
+	}
+	if object.SchemaVersion != envelopeStoreSchemaVersion {
+		return nil, fmt.Errorf("signal envelope store: unsupported object version %d", object.SchemaVersion)
+	}
+	if object.Backend != envelopeStoreBackendObject {
+		return nil, fmt.Errorf("signal envelope store: object backend=%q, want %q", object.Backend, envelopeStoreBackendObject)
+	}
+	if object.StoreRef == "" {
+		return nil, fmt.Errorf("signal envelope store: object store_ref is required")
+	}
+	return &object, nil
+}
+
+func (s *envelopeStore) applySnapshot(snapshot envelopeStorePersistedSnapshot) error {
+	if snapshot.SchemaVersion != envelopeStoreSchemaVersion {
+		return fmt.Errorf("signal envelope store: unsupported storage version %d", snapshot.SchemaVersion)
+	}
+	if snapshot.StoreRef != s.storeRef() {
+		return fmt.Errorf("signal envelope store: store_ref mismatch expected %q received %q", safeEnvelopeStoreRefForError(s.storeRef()), safeEnvelopeStoreRefForError(snapshot.StoreRef))
+	}
+	expected, err := envelopeStoreChecksum(snapshot.StoreRef, snapshot.State)
+	if err != nil {
+		return fmt.Errorf("signal envelope store: checksum storage: %w", err)
+	}
+	if snapshot.Checksum != expected {
+		return fmt.Errorf("signal envelope store: checksum mismatch")
+	}
+	normalizeEnvelopeStoreState(&snapshot.State)
+	s.state = snapshot.State
+	return nil
+}
+
 func (s *envelopeStore) persistLocked() error {
 	switch s.config.GetBackend() {
 	case envelopeStoreBackendMemory:
@@ -444,6 +654,10 @@ func (s *envelopeStore) persistLocked() error {
 		return s.persistLocalFileLocked()
 	case envelopeStoreBackendSQLite:
 		return s.persistSQLiteLocked()
+	case envelopeStoreBackendObject:
+		return s.persistObjectStoreLocked()
+	case envelopeStoreBackendHTTP:
+		return s.persistHTTPLocked(context.Background())
 	default:
 		return fmt.Errorf("signal envelope store: unsupported backend %q", s.config.GetBackend())
 	}
@@ -484,6 +698,130 @@ ON CONFLICT(store_ref) DO UPDATE SET version = excluded.version, state_json = ex
 		return fmt.Errorf("signal envelope store: write sqlite snapshot: %w", err)
 	}
 	return nil
+}
+
+func (s *envelopeStore) persistObjectStoreLocked() error {
+	snapshot, err := s.snapshotLocked()
+	if err != nil {
+		return err
+	}
+	object := envelopeStoreObject{
+		SchemaVersion: envelopeStoreSchemaVersion,
+		Backend:       envelopeStoreBackendObject,
+		StoreRef:      s.storeRef(),
+		Snapshot:      snapshot,
+	}
+	raw, err := json.MarshalIndent(object, "", "  ")
+	if err != nil {
+		return fmt.Errorf("signal envelope store: encode object: %w", err)
+	}
+	objectPath := s.objectStoreSnapshotPath()
+	if err := os.MkdirAll(filepath.Dir(objectPath), 0o700); err != nil {
+		return fmt.Errorf("signal envelope store: create object dir: %w", err)
+	}
+	tmp := objectPath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return fmt.Errorf("signal envelope store: write object temp: %w", err)
+	}
+	if err := os.Rename(tmp, objectPath); err != nil {
+		return fmt.Errorf("signal envelope store: replace object: %w", err)
+	}
+	return nil
+}
+
+func (s *envelopeStore) persistHTTPLocked(ctx context.Context) error {
+	snapshot, err := s.snapshotLocked()
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(envelopeStoreHTTPPersistRequest{
+		StoreRef:              s.storeRef(),
+		PreviousGenerationRef: s.generationRef,
+		Snapshot:              snapshot,
+	})
+	if err != nil {
+		return fmt.Errorf("signal envelope store: encode http snapshot: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, s.httpSnapshotURL(), bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("signal envelope store: build http persist request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if err := s.authorizeHTTPRequest(req); err != nil {
+		return fmt.Errorf("signal envelope store: %w", err)
+	}
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("signal envelope store: http persist snapshot: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return fmt.Errorf("signal envelope store: read http persist response: %w", err)
+	}
+	if resp.StatusCode == http.StatusConflict {
+		return fmt.Errorf("signal envelope store: generation conflict")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("signal envelope store: http persist snapshot status %d", resp.StatusCode)
+	}
+	var out envelopeStoreHTTPPersistResponse
+	if len(strings.TrimSpace(string(body))) > 0 {
+		if err := json.Unmarshal(body, &out); err != nil {
+			return fmt.Errorf("signal envelope store: decode http persist response: %w", err)
+		}
+	}
+	if out.Status != "" && out.Status != "ok" {
+		return fmt.Errorf("signal envelope store: http persist status %q", out.Status)
+	}
+	if out.GenerationRef != "" {
+		s.generationRef = out.GenerationRef
+	}
+	return nil
+}
+
+func (s *envelopeStore) snapshotLocked() (*envelopeStorePersistedSnapshot, error) {
+	state := cloneEnvelopeStoreState(s.state)
+	checksum, err := envelopeStoreChecksum(s.storeRef(), state)
+	if err != nil {
+		return nil, fmt.Errorf("signal envelope store: checksum storage: %w", err)
+	}
+	return &envelopeStorePersistedSnapshot{
+		SchemaVersion: envelopeStoreSchemaVersion,
+		StoreRef:      s.storeRef(),
+		Checksum:      checksum,
+		State:         state,
+	}, nil
+}
+
+func (s *envelopeStore) objectStoreSnapshotPath() string {
+	sum := sha256.Sum256([]byte(s.storeRef()))
+	return filepath.Join(s.config.GetStoragePath(), "envelopes", hex.EncodeToString(sum[:]), "snapshot.json")
+}
+
+func (s *envelopeStore) storeRef() string {
+	return firstNonEmpty(s.config.GetStoreRef(), "default")
+}
+
+func (s *envelopeStore) authorizeHTTPRequest(req *http.Request) error {
+	if s.authHeaderName == "" && s.authHeaderEnv == "" {
+		return nil
+	}
+	token := os.Getenv(s.authHeaderEnv)
+	if token == "" {
+		return fmt.Errorf("http backend auth_header_env %q is not set", s.authHeaderEnv)
+	}
+	req.Header.Set(s.authHeaderName, token)
+	return nil
+}
+
+func (s *envelopeStore) httpSnapshotURL() string {
+	next := *s.endpointURL
+	next.Path = strings.TrimRight(next.Path, "/") + "/snapshot"
+	q := next.Query()
+	q.Set("store_ref", s.storeRef())
+	next.RawQuery = q.Encode()
+	return next.String()
 }
 
 func (s *envelopeStore) close() error {
@@ -583,4 +921,106 @@ func cloneEnvelopeRecord(in *envelopeRecord) *envelopeRecord {
 	out := *in
 	out.Envelope = cloneSignalEnvelope(in.Envelope)
 	return &out
+}
+
+func cloneEnvelopeStoreState(in envelopeStoreState) envelopeStoreState {
+	out := envelopeStoreState{
+		Version: in.Version,
+		Outbox:  map[string]*envelopeRecord{},
+		Inbox:   map[string]*envelopeRecord{},
+	}
+	for ref, record := range in.Outbox {
+		out.Outbox[ref] = cloneEnvelopeRecord(record)
+	}
+	for ref, record := range in.Inbox {
+		out.Inbox[ref] = cloneEnvelopeRecord(record)
+	}
+	normalizeEnvelopeStoreState(&out)
+	return out
+}
+
+func normalizeEnvelopeStoreState(state *envelopeStoreState) {
+	if state.Version == 0 {
+		state.Version = envelopeStoreSchemaVersion
+	}
+	if state.Outbox == nil {
+		state.Outbox = map[string]*envelopeRecord{}
+	}
+	if state.Inbox == nil {
+		state.Inbox = map[string]*envelopeRecord{}
+	}
+}
+
+func envelopeStoreChecksum(storeRef string, state envelopeStoreState) (string, error) {
+	normalizeEnvelopeStoreState(&state)
+	raw, err := json.Marshal(struct {
+		SchemaVersion int                `json:"schema_version"`
+		StoreRef      string             `json:"store_ref"`
+		State         envelopeStoreState `json:"state"`
+	}{
+		SchemaVersion: envelopeStoreSchemaVersion,
+		StoreRef:      storeRef,
+		State:         state,
+	})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+func safeEnvelopeStoreRefForError(ref string) string {
+	if len(ref) <= 64 {
+		return ref
+	}
+	sum := sha256.Sum256([]byte(ref))
+	return "sha256:" + hex.EncodeToString(sum[:8])
+}
+
+func envelopeStoreHTTPConfig(cfg *contracts.EnvelopeStoreConfig) (*url.URL, *http.Client, error) {
+	rawEndpoint := strings.TrimSpace(cfg.GetEndpointUrl())
+	if rawEndpoint == "" {
+		return nil, nil, fmt.Errorf("http backend requires endpoint_url")
+	}
+	parsed, err := url.Parse(rawEndpoint)
+	if err != nil {
+		return nil, nil, fmt.Errorf("http backend endpoint_url is invalid: %w", err)
+	}
+	if parsed.Scheme == "" || parsed.Host == "" {
+		return nil, nil, fmt.Errorf("http backend endpoint_url requires scheme and host")
+	}
+	if parsed.User != nil {
+		return nil, nil, fmt.Errorf("http backend endpoint_url must not contain userinfo")
+	}
+	if parsed.Scheme != "https" && parsed.Scheme != "http" {
+		return nil, nil, fmt.Errorf("http backend endpoint_url scheme %q is unsupported", parsed.Scheme)
+	}
+	if parsed.Scheme == "http" {
+		if !cfg.GetAllowInsecureHttp() {
+			return nil, nil, fmt.Errorf("http backend endpoint_url uses http; set allow_insecure_http only for local fixtures")
+		}
+		if !envelopeStoreHTTPLocalHost(parsed.Hostname()) {
+			return nil, nil, fmt.Errorf("http backend endpoint_url uses http for non-local host")
+		}
+	}
+	if (strings.TrimSpace(cfg.GetAuthHeaderName()) == "") != (strings.TrimSpace(cfg.GetAuthHeaderEnv()) == "") {
+		return nil, nil, fmt.Errorf("http backend auth_header_name and auth_header_env must be set together")
+	}
+	timeout := defaultEnvelopeStoreHTTPTimeout
+	if cfg.GetRequestTimeoutMs() != 0 {
+		timeout = time.Duration(cfg.GetRequestTimeoutMs()) * time.Millisecond
+	}
+	if timeout > maxEnvelopeStoreHTTPTimeout {
+		return nil, nil, fmt.Errorf("http backend request_timeout_ms must be <= %d", maxEnvelopeStoreHTTPTimeout.Milliseconds())
+	}
+	return parsed, &http.Client{Timeout: timeout}, nil
+}
+
+func envelopeStoreHTTPLocalHost(host string) bool {
+	host = strings.Trim(strings.ToLower(host), "[]")
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

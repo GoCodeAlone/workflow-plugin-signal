@@ -4870,16 +4870,22 @@ func (x *SenderUnsealOutput) GetSenderCertificate() []byte {
 }
 
 type EnvelopeStoreConfig struct {
-	state                  protoimpl.MessageState `protogen:"open.v1"`
-	StoreRef               string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
-	Backend                string                 `protobuf:"bytes,2,opt,name=backend,proto3" json:"backend,omitempty"`
-	StoragePath            string                 `protobuf:"bytes,3,opt,name=storage_path,json=storagePath,proto3" json:"storage_path,omitempty"`
-	RetentionLimit         uint32                 `protobuf:"varint,4,opt,name=retention_limit,json=retentionLimit,proto3" json:"retention_limit,omitempty"`
-	AllowLocalFileEnvelope bool                   `protobuf:"varint,5,opt,name=allow_local_file_envelope,json=allowLocalFileEnvelope,proto3" json:"allow_local_file_envelope,omitempty"`
-	PolicyMode             string                 `protobuf:"bytes,6,opt,name=policy_mode,json=policyMode,proto3" json:"policy_mode,omitempty"`
-	AllowSqliteBackend     bool                   `protobuf:"varint,7,opt,name=allow_sqlite_backend,json=allowSqliteBackend,proto3" json:"allow_sqlite_backend,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	StoreRef                string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
+	Backend                 string                 `protobuf:"bytes,2,opt,name=backend,proto3" json:"backend,omitempty"`
+	StoragePath             string                 `protobuf:"bytes,3,opt,name=storage_path,json=storagePath,proto3" json:"storage_path,omitempty"`
+	RetentionLimit          uint32                 `protobuf:"varint,4,opt,name=retention_limit,json=retentionLimit,proto3" json:"retention_limit,omitempty"`
+	AllowLocalFileEnvelope  bool                   `protobuf:"varint,5,opt,name=allow_local_file_envelope,json=allowLocalFileEnvelope,proto3" json:"allow_local_file_envelope,omitempty"`
+	PolicyMode              string                 `protobuf:"bytes,6,opt,name=policy_mode,json=policyMode,proto3" json:"policy_mode,omitempty"`
+	AllowSqliteBackend      bool                   `protobuf:"varint,7,opt,name=allow_sqlite_backend,json=allowSqliteBackend,proto3" json:"allow_sqlite_backend,omitempty"`
+	EndpointUrl             string                 `protobuf:"bytes,8,opt,name=endpoint_url,json=endpointUrl,proto3" json:"endpoint_url,omitempty"`
+	AuthHeaderName          string                 `protobuf:"bytes,9,opt,name=auth_header_name,json=authHeaderName,proto3" json:"auth_header_name,omitempty"`
+	AuthHeaderEnv           string                 `protobuf:"bytes,10,opt,name=auth_header_env,json=authHeaderEnv,proto3" json:"auth_header_env,omitempty"`
+	RequestTimeoutMs        uint32                 `protobuf:"varint,11,opt,name=request_timeout_ms,json=requestTimeoutMs,proto3" json:"request_timeout_ms,omitempty"`
+	AllowInsecureHttp       bool                   `protobuf:"varint,12,opt,name=allow_insecure_http,json=allowInsecureHttp,proto3" json:"allow_insecure_http,omitempty"`
+	AllowObjectStoreBackend bool                   `protobuf:"varint,13,opt,name=allow_object_store_backend,json=allowObjectStoreBackend,proto3" json:"allow_object_store_backend,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *EnvelopeStoreConfig) Reset() {
@@ -4957,6 +4963,48 @@ func (x *EnvelopeStoreConfig) GetPolicyMode() string {
 func (x *EnvelopeStoreConfig) GetAllowSqliteBackend() bool {
 	if x != nil {
 		return x.AllowSqliteBackend
+	}
+	return false
+}
+
+func (x *EnvelopeStoreConfig) GetEndpointUrl() string {
+	if x != nil {
+		return x.EndpointUrl
+	}
+	return ""
+}
+
+func (x *EnvelopeStoreConfig) GetAuthHeaderName() string {
+	if x != nil {
+		return x.AuthHeaderName
+	}
+	return ""
+}
+
+func (x *EnvelopeStoreConfig) GetAuthHeaderEnv() string {
+	if x != nil {
+		return x.AuthHeaderEnv
+	}
+	return ""
+}
+
+func (x *EnvelopeStoreConfig) GetRequestTimeoutMs() uint32 {
+	if x != nil {
+		return x.RequestTimeoutMs
+	}
+	return 0
+}
+
+func (x *EnvelopeStoreConfig) GetAllowInsecureHttp() bool {
+	if x != nil {
+		return x.AllowInsecureHttp
+	}
+	return false
+}
+
+func (x *EnvelopeStoreConfig) GetAllowObjectStoreBackend() bool {
+	if x != nil {
+		return x.AllowObjectStoreBackend
 	}
 	return false
 }
@@ -14871,7 +14919,7 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x10sender_device_id\x18\x05 \x01(\rR\x0esenderDeviceId\x12!\n" +
 	"\fcontent_hint\x18\x06 \x01(\tR\vcontentHint\x12\x19\n" +
 	"\bgroup_id\x18\a \x01(\fR\agroupId\x12-\n" +
-	"\x12sender_certificate\x18\b \x01(\fR\x11senderCertificate\"\xa6\x02\n" +
+	"\x12sender_certificate\x18\b \x01(\fR\x11senderCertificate\"\xb6\x04\n" +
 	"\x13EnvelopeStoreConfig\x12\x1b\n" +
 	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12\x18\n" +
 	"\abackend\x18\x02 \x01(\tR\abackend\x12!\n" +
@@ -14880,7 +14928,14 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x19allow_local_file_envelope\x18\x05 \x01(\bR\x16allowLocalFileEnvelope\x12\x1f\n" +
 	"\vpolicy_mode\x18\x06 \x01(\tR\n" +
 	"policyMode\x120\n" +
-	"\x14allow_sqlite_backend\x18\a \x01(\bR\x12allowSqliteBackend\"\xbb\x04\n" +
+	"\x14allow_sqlite_backend\x18\a \x01(\bR\x12allowSqliteBackend\x12!\n" +
+	"\fendpoint_url\x18\b \x01(\tR\vendpointUrl\x12(\n" +
+	"\x10auth_header_name\x18\t \x01(\tR\x0eauthHeaderName\x12&\n" +
+	"\x0fauth_header_env\x18\n" +
+	" \x01(\tR\rauthHeaderEnv\x12,\n" +
+	"\x12request_timeout_ms\x18\v \x01(\rR\x10requestTimeoutMs\x12.\n" +
+	"\x13allow_insecure_http\x18\f \x01(\bR\x11allowInsecureHttp\x12;\n" +
+	"\x1aallow_object_store_backend\x18\r \x01(\bR\x17allowObjectStoreBackend\"\xbb\x04\n" +
 	"\x15EnvelopeQueueMetadata\x12!\n" +
 	"\fenvelope_ref\x18\x01 \x01(\tR\venvelopeRef\x12\x14\n" +
 	"\x05queue\x18\x02 \x01(\tR\x05queue\x12\x16\n" +
