@@ -33,9 +33,12 @@ make install-local
 - `step.signal_sender_seal_fanout` - wrap multiple recipient-specific Signal session envelopes in sealed-sender wire bytes for app-managed group fanout.
 - `step.signal_sender_unseal` - unseal sender-sealed bytes, validate the sender certificate, and restore the Signal session envelope after the configured principal gate passes.
 - `step.signal_outbox_enqueue` - queue a ciphertext envelope with sender, recipient, custody, authorization, and message refs.
+- `step.signal_outbox_enqueue_batch` - atomically queue multiple ciphertext envelopes for fanout with strict idempotent retry semantics.
 - `step.signal_outbox_claim` - claim a queued outbox envelope for host transport without exposing plaintext.
 - `step.signal_outbox_handoff` - claim a queued outbox envelope and pack a provider-neutral transport JSON payload with route, checksum, and optional HMAC metadata.
 - `step.signal_transport_admit` - validate a transport payload's route, expiry, checksum, and HMAC before admitting ciphertext into the recipient inbox.
+- `step.signal_transport_receipt_issue` - issue a recipient-side transport receipt over admitted payload metadata with HMAC, key id, nonce, and payload hash.
+- `step.signal_transport_receipt_verify` - verify a receipt's HMAC, route, key id, payload hash, freshness, and replay cache before an app acks delivery.
 - `step.signal_outbox_release` - return a claimed outbox envelope to the queue for retry with ref-only failure metadata.
 - `step.signal_outbox_ack` - mark a claimed outbox envelope delivered after the host transport admits it downstream.
 - `step.signal_envelope_status` - query bounded, redacted outbox/inbox delivery status without returning ciphertext or custody, authorization, or lease refs.
@@ -43,7 +46,13 @@ make install-local
 - `step.signal_outbox_requeue` - recover a dead-lettered outbox envelope to queued delivery with operator/reason refs and requeue lineage.
 - `step.signal_envelope_purge` - preview or delete terminal outbox/inbox records for retention without returning envelope bodies or sensitive refs.
 - `step.signal_inbox_receive` - admit a ciphertext envelope into an inbox queue for a recipient ref.
-- `step.signal_inbox_decrypt` - decrypt an inbox envelope only when the caller supplies custody and authorization refs.
+- `step.signal_inbox_claim` - claim a received inbox envelope for a worker, returning ciphertext and an expiring lease without plaintext.
+- `step.signal_inbox_reclaim_stale` - return an expired claimed inbox envelope to received state with operator/reason refs.
+- `step.signal_inbox_release` - return a claimed inbox envelope for retry with ref-only failure metadata.
+- `step.signal_inbox_ack` - mark a claimed inbox envelope terminal after app-owned decrypt/persist succeeds.
+- `step.signal_inbox_dead_letter` - quarantine a claimed inbox envelope with safe reason metadata.
+- `step.signal_inbox_requeue` - recover a dead-lettered inbox envelope to received state with operator/reason refs and lineage.
+- `step.signal_inbox_decrypt` - decrypt an inbox envelope only when the caller supplies custody and authorization refs; claimed records also require the matching lease ref.
 - `step.signal_blob_encrypt` - encrypt blob bytes with a random content key and Signal-encrypt the blob manifest/key material to a recipient.
 - `step.signal_blob_decrypt` - decrypt a Signal-encrypted blob manifest, verify ciphertext and digest metadata, and release plaintext only with custody and authorization refs.
 - `step.signal_fingerprint` - compute a Signal safety number and scannable fingerprint from serialized identity public keys.
@@ -259,6 +268,24 @@ ack it after downstream admission; acked envelopes are terminal and cannot be
 reclaimed. Inbox decrypt requires both custody and authorization refs before it
 delegates to the local Signal decrypt primitive.
 
+`step.signal_outbox_enqueue_batch` validates every item before mutating the
+queue. One invalid item rejects the whole batch and leaves existing queue state
+unchanged, including HTTP snapshot/CAS failures. Matching idempotent retries
+return existing envelope refs without duplicating queue entries; mismatched
+retries fail closed. The batch step does not encrypt or seal messages. Apps
+compose it after `step.signal_encrypt`, sealed-sender fanout, or other
+application-owned envelope preparation.
+
+Inbox lifecycle steps mirror the outbox worker boundary for recipient-side
+applications. `step.signal_inbox_claim` transitions `received` to `claimed`
+and returns an expiring lease plus ciphertext. `step.signal_inbox_decrypt`
+keeps legacy `received` decrypt compatibility, but a claimed record requires
+the active lease ref. Workers release retryable failures, ack after successful
+app persistence, or dead-letter records that cannot be processed. Operators can
+reclaim expired leases after worker crash and requeue dead-lettered inbox
+records after fixing custody, policy, or dependency state. Outputs remain
+ref/status/metadata-only except for explicit claim/decrypt payload boundaries.
+
 `step.signal_envelope_status` provides bounded operational status for outbox
 and inbox records by queue, status, envelope, message, sender, and recipient
 refs. It returns envelope refs, queue/status, participants, message refs,
@@ -306,6 +333,17 @@ accepts the JSON or typed envelope, validates the schema, checksum, expected
 the ciphertext to the recipient inbox without acking the sender outbox.
 Production policy requires `integrity_secret_env`; the secret value is read
 from the host environment and is never returned in outputs or errors.
+
+Transport receipts are app-composable ack gates for provider-neutral transport.
+After `step.signal_transport_admit`, a recipient worker can call
+`step.signal_transport_receipt_issue` to sign receipt metadata containing the
+delivery route, sender/recipient/envelope refs, admitted envelope ref, status,
+issued-at timestamp, key id, nonce, and payload SHA. Senders call
+`step.signal_transport_receipt_verify` before their application route runs
+`step.signal_outbox_ack`; verification checks HMAC, key id, expected route and
+status, payload hash, max age, and optional replay-cache ref. Receipts do not
+contact the official Signal service and do not turn provider acceptance into a
+delivery guarantee beyond the signed metadata the app supplies.
 
 `step.signal_blob_encrypt` and `step.signal_blob_decrypt` provide a local
 hybrid attachment pattern for Workflow apps. Blob bytes are encrypted with
