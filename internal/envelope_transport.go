@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync"
 
 	"github.com/GoCodeAlone/workflow/plugin/external/sdk"
 
@@ -15,6 +16,12 @@ import (
 )
 
 const signalTransportEnvelopeSchemaVersion = "signal.transport_envelope.v1"
+const signalTransportReceiptSchemaVersion = "signal.transport_receipt.v1"
+
+var signalTransportReceiptReplay = struct {
+	sync.Mutex
+	seen map[string]map[string]struct{}
+}{seen: map[string]map[string]struct{}{}}
 
 type transportSignalEnvelopeJSON struct {
 	SenderID          string `json:"sender_id,omitempty"`
@@ -41,6 +48,25 @@ type transportEnvelopeJSON struct {
 	Envelope      *transportSignalEnvelopeJSON `json:"envelope"`
 	EnvelopeSHA   string                       `json:"envelope_sha256"`
 	PayloadMAC    string                       `json:"payload_mac,omitempty"`
+}
+
+type transportReceiptJSON struct {
+	SchemaVersion       string `json:"schema_version"`
+	ReceiptRef          string `json:"receipt_ref"`
+	DeliveryRef         string `json:"delivery_ref"`
+	TransportRef        string `json:"transport_ref"`
+	SubjectRef          string `json:"subject_ref"`
+	SenderRef           string `json:"sender_ref"`
+	RecipientRef        string `json:"recipient_ref"`
+	EnvelopeRef         string `json:"envelope_ref"`
+	ReceivedEnvelopeRef string `json:"received_envelope_ref"`
+	Status              string `json:"status"`
+	IssuedAtUnix        int64  `json:"issued_at_unix"`
+	IssuedByRef         string `json:"issued_by_ref"`
+	KeyIDRef            string `json:"key_id_ref"`
+	Nonce               string `json:"nonce"`
+	PayloadSHA          string `json:"payload_sha256"`
+	PayloadMAC          string `json:"payload_mac,omitempty"`
 }
 
 func ExecuteSignalOutboxHandoff(
@@ -179,6 +205,133 @@ func ExecuteSignalTransportAdmit(
 	}, nil
 }
 
+func ExecuteSignalTransportReceiptIssue(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.TransportReceiptIssueConfig, *contracts.TransportReceiptIssueInput],
+) (*sdk.TypedStepResult[*contracts.TransportReceiptIssueOutput], error) {
+	cfg := req.Config
+	if cfg == nil {
+		cfg = &contracts.TransportReceiptIssueConfig{}
+	}
+	in := req.Input
+	if in == nil {
+		in = &contracts.TransportReceiptIssueInput{}
+	}
+	payload, canonicalPayload, err := decodeReceiptTransportPayload(in.GetTransportPayloadJson(), in.GetTransportEnvelope())
+	if err != nil {
+		return nil, err
+	}
+	integritySecret, err := resolveTransportIntegritySecret(
+		firstNonEmpty(in.GetIntegritySecretEnv(), cfg.GetIntegritySecretEnv()),
+		in.GetProductionPolicy() || cfg.GetProductionPolicy(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	status := firstNonEmpty(in.GetStatus(), "received")
+	if status == "" {
+		return nil, fmt.Errorf("signal transport receipt issue: status is required")
+	}
+	if in.GetReceivedEnvelopeRef() == "" {
+		return nil, fmt.Errorf("signal transport receipt issue: received_envelope_ref is required")
+	}
+	if err := requireShapedEnvelopeOperatorRef("signal transport receipt issue", "issued_by_ref", in.GetIssuedByRef()); err != nil {
+		return nil, err
+	}
+	keyIDRef := firstNonEmpty(in.GetKeyIdRef(), cfg.GetKeyIdRef())
+	if keyIDRef == "" {
+		return nil, fmt.Errorf("signal transport receipt issue: key_id_ref is required")
+	}
+	if in.GetNonce() == "" {
+		return nil, fmt.Errorf("signal transport receipt issue: nonce is required")
+	}
+	payloadHash := sha256.Sum256(canonicalPayload)
+	issuedAt := envelopeUnixTime(in.GetRequestedAtUnix())
+	receipt := transportReceiptJSON{
+		SchemaVersion:       signalTransportReceiptSchemaVersion,
+		ReceiptRef:          "signal-transport-receipt://" + sanitizeEnvelopeRefPart(payload.DeliveryRef) + "/" + sanitizeEnvelopeRefPart(in.GetNonce()),
+		DeliveryRef:         payload.DeliveryRef,
+		TransportRef:        payload.TransportRef,
+		SubjectRef:          payload.SubjectRef,
+		SenderRef:           payload.SenderRef,
+		RecipientRef:        payload.RecipientRef,
+		EnvelopeRef:         payload.EnvelopeRef,
+		ReceivedEnvelopeRef: in.GetReceivedEnvelopeRef(),
+		Status:              status,
+		IssuedAtUnix:        issuedAt,
+		IssuedByRef:         in.GetIssuedByRef(),
+		KeyIDRef:            keyIDRef,
+		Nonce:               in.GetNonce(),
+		PayloadSHA:          hex.EncodeToString(payloadHash[:]),
+	}
+	unsigned, err := json.Marshal(receipt)
+	if err != nil {
+		return nil, fmt.Errorf("signal transport receipt issue: encode receipt: %w", err)
+	}
+	if len(integritySecret) > 0 {
+		mac := hmac.New(sha256.New, integritySecret)
+		_, _ = mac.Write(unsigned)
+		receipt.PayloadMAC = hex.EncodeToString(mac.Sum(nil))
+	}
+	receiptJSON, err := json.Marshal(receipt)
+	if err != nil {
+		return nil, fmt.Errorf("signal transport receipt issue: encode receipt: %w", err)
+	}
+	return &sdk.TypedStepResult[*contracts.TransportReceiptIssueOutput]{
+		Output: &contracts.TransportReceiptIssueOutput{
+			ReceiptRef:    receipt.ReceiptRef,
+			ReceiptJson:   string(receiptJSON),
+			Receipt:       receiptProtoFromJSON(receipt),
+			PayloadSha256: receipt.PayloadSHA,
+		},
+	}, nil
+}
+
+func ExecuteSignalTransportReceiptVerify(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.TransportReceiptVerifyConfig, *contracts.TransportReceiptVerifyInput],
+) (*sdk.TypedStepResult[*contracts.TransportReceiptVerifyOutput], error) {
+	cfg := req.Config
+	if cfg == nil {
+		cfg = &contracts.TransportReceiptVerifyConfig{}
+	}
+	in := req.Input
+	if in == nil {
+		in = &contracts.TransportReceiptVerifyInput{}
+	}
+	receipt, err := decodeTransportReceipt(in)
+	if err != nil {
+		return nil, err
+	}
+	payload, canonicalPayload, err := decodeReceiptTransportPayload(in.GetTransportPayloadJson(), in.GetTransportEnvelope())
+	if err != nil {
+		return nil, err
+	}
+	integritySecret, err := resolveTransportIntegritySecret(
+		firstNonEmpty(in.GetIntegritySecretEnv(), cfg.GetIntegritySecretEnv()),
+		in.GetProductionPolicy() || cfg.GetProductionPolicy(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateTransportReceipt(receipt, payload, canonicalPayload, cfg, in, integritySecret); err != nil {
+		return nil, err
+	}
+	if cacheRef := in.GetReplayCacheRef(); cacheRef != "" {
+		if err := markTransportReceiptSeen(cacheRef, receipt.ReceiptRef); err != nil {
+			return nil, err
+		}
+	}
+	return &sdk.TypedStepResult[*contracts.TransportReceiptVerifyOutput]{
+		Output: &contracts.TransportReceiptVerifyOutput{
+			Verified:      true,
+			ReceiptRef:    receipt.ReceiptRef,
+			PayloadSha256: receipt.PayloadSHA,
+			Status:        receipt.Status,
+		},
+	}, nil
+}
+
 func resolveTransportIntegritySecret(envName string, production bool) ([]byte, error) {
 	if envName == "" {
 		if production {
@@ -191,6 +344,153 @@ func resolveTransportIntegritySecret(envName string, production bool) ([]byte, e
 		return nil, fmt.Errorf("signal transport integrity: integrity_secret_env is not available")
 	}
 	return []byte(secret), nil
+}
+
+func decodeReceiptTransportPayload(raw string, protoEnvelope *contracts.SignalTransportEnvelope) (*transportEnvelopeJSON, []byte, error) {
+	input := &contracts.TransportAdmitInput{TransportPayloadJson: raw, TransportEnvelope: protoEnvelope}
+	payload, err := decodeSignalTransportEnvelope(input)
+	if err != nil {
+		return nil, nil, fmt.Errorf("signal transport receipt: %w", err)
+	}
+	canonical, err := json.Marshal(payload)
+	if err != nil {
+		return nil, nil, fmt.Errorf("signal transport receipt: encode transport payload: %w", err)
+	}
+	return payload, canonical, nil
+}
+
+func decodeTransportReceipt(in *contracts.TransportReceiptVerifyInput) (*transportReceiptJSON, error) {
+	if in.GetReceiptJson() != "" {
+		var receipt transportReceiptJSON
+		if err := json.Unmarshal([]byte(in.GetReceiptJson()), &receipt); err != nil {
+			return nil, fmt.Errorf("signal transport receipt verify: decode receipt_json: %w", err)
+		}
+		return &receipt, nil
+	}
+	receipt := in.GetReceipt()
+	if receipt == nil {
+		return nil, fmt.Errorf("signal transport receipt verify: receipt is required")
+	}
+	return &transportReceiptJSON{
+		SchemaVersion:       receipt.GetSchemaVersion(),
+		ReceiptRef:          receipt.GetReceiptRef(),
+		DeliveryRef:         receipt.GetDeliveryRef(),
+		TransportRef:        receipt.GetTransportRef(),
+		SubjectRef:          receipt.GetSubjectRef(),
+		SenderRef:           receipt.GetSenderRef(),
+		RecipientRef:        receipt.GetRecipientRef(),
+		EnvelopeRef:         receipt.GetEnvelopeRef(),
+		ReceivedEnvelopeRef: receipt.GetReceivedEnvelopeRef(),
+		Status:              receipt.GetStatus(),
+		IssuedAtUnix:        receipt.GetIssuedAtUnix(),
+		IssuedByRef:         receipt.GetIssuedByRef(),
+		KeyIDRef:            receipt.GetKeyIdRef(),
+		Nonce:               receipt.GetNonce(),
+		PayloadSHA:          receipt.GetPayloadSha256(),
+		PayloadMAC:          receipt.GetPayloadMac(),
+	}, nil
+}
+
+func validateTransportReceipt(
+	receipt *transportReceiptJSON,
+	payload *transportEnvelopeJSON,
+	canonicalPayload []byte,
+	cfg *contracts.TransportReceiptVerifyConfig,
+	in *contracts.TransportReceiptVerifyInput,
+	integritySecret []byte,
+) error {
+	if receipt.SchemaVersion != signalTransportReceiptSchemaVersion {
+		return fmt.Errorf("signal transport receipt verify: unsupported schema_version")
+	}
+	if receipt.ReceiptRef == "" {
+		return fmt.Errorf("signal transport receipt verify: receipt_ref is required")
+	}
+	if receipt.PayloadMAC == "" && len(integritySecret) > 0 {
+		return fmt.Errorf("signal transport receipt verify: payload_mac is required")
+	}
+	unsigned := *receipt
+	unsigned.PayloadMAC = ""
+	unsignedJSON, err := json.Marshal(unsigned)
+	if err != nil {
+		return fmt.Errorf("signal transport receipt verify: encode receipt: %w", err)
+	}
+	if len(integritySecret) > 0 {
+		mac := hmac.New(sha256.New, integritySecret)
+		_, _ = mac.Write(unsignedJSON)
+		expected := hex.EncodeToString(mac.Sum(nil))
+		if !hmac.Equal([]byte(receipt.PayloadMAC), []byte(expected)) {
+			return fmt.Errorf("signal transport receipt verify: payload_mac mismatch")
+		}
+	}
+	payloadHash := sha256.Sum256(canonicalPayload)
+	if receipt.PayloadSHA != hex.EncodeToString(payloadHash[:]) {
+		return fmt.Errorf("signal transport receipt verify: payload_sha256 mismatch")
+	}
+	if receipt.DeliveryRef != payload.DeliveryRef || receipt.EnvelopeRef != payload.EnvelopeRef {
+		return fmt.Errorf("signal transport receipt verify: payload route mismatch")
+	}
+	if expected := in.GetExpectedTransportRef(); expected != "" && expected != receipt.TransportRef {
+		return fmt.Errorf("signal transport receipt verify: transport_ref mismatch")
+	}
+	if expected := in.GetExpectedSubjectRef(); expected != "" && expected != receipt.SubjectRef {
+		return fmt.Errorf("signal transport receipt verify: subject_ref mismatch")
+	}
+	if expected := in.GetExpectedRecipientRef(); expected != "" && expected != receipt.RecipientRef {
+		return fmt.Errorf("signal transport receipt verify: recipient_ref mismatch")
+	}
+	if expected := in.GetExpectedEnvelopeRef(); expected != "" && expected != receipt.EnvelopeRef {
+		return fmt.Errorf("signal transport receipt verify: envelope_ref mismatch")
+	}
+	if expected := in.GetExpectedStatus(); expected != "" && expected != receipt.Status {
+		return fmt.Errorf("signal transport receipt verify: status mismatch")
+	}
+	if expected := in.GetExpectedKeyIdRef(); expected != "" && expected != receipt.KeyIDRef {
+		return fmt.Errorf("signal transport receipt verify: key_id_ref mismatch")
+	}
+	maxAge := firstNonZero(in.GetMaxAgeSeconds(), cfg.GetMaxAgeSeconds())
+	if maxAge > 0 {
+		requestedAt := envelopeUnixTime(in.GetRequestedAtUnix())
+		if receipt.IssuedAtUnix == 0 || requestedAt-receipt.IssuedAtUnix > int64(maxAge) {
+			return fmt.Errorf("signal transport receipt verify: receipt is stale")
+		}
+	}
+	return nil
+}
+
+func markTransportReceiptSeen(cacheRef, receiptRef string) error {
+	signalTransportReceiptReplay.Lock()
+	defer signalTransportReceiptReplay.Unlock()
+	seen := signalTransportReceiptReplay.seen[cacheRef]
+	if seen == nil {
+		seen = map[string]struct{}{}
+		signalTransportReceiptReplay.seen[cacheRef] = seen
+	}
+	if _, ok := seen[receiptRef]; ok {
+		return fmt.Errorf("signal transport receipt verify: receipt replay detected")
+	}
+	seen[receiptRef] = struct{}{}
+	return nil
+}
+
+func receiptProtoFromJSON(receipt transportReceiptJSON) *contracts.SignalTransportReceipt {
+	return &contracts.SignalTransportReceipt{
+		SchemaVersion:       receipt.SchemaVersion,
+		ReceiptRef:          receipt.ReceiptRef,
+		DeliveryRef:         receipt.DeliveryRef,
+		TransportRef:        receipt.TransportRef,
+		SubjectRef:          receipt.SubjectRef,
+		SenderRef:           receipt.SenderRef,
+		RecipientRef:        receipt.RecipientRef,
+		EnvelopeRef:         receipt.EnvelopeRef,
+		ReceivedEnvelopeRef: receipt.ReceivedEnvelopeRef,
+		Status:              receipt.Status,
+		IssuedAtUnix:        receipt.IssuedAtUnix,
+		IssuedByRef:         receipt.IssuedByRef,
+		KeyIdRef:            receipt.KeyIDRef,
+		Nonce:               receipt.Nonce,
+		PayloadSha256:       receipt.PayloadSHA,
+		PayloadMac:          receipt.PayloadMAC,
+	}
 }
 
 func buildSignalTransportEnvelope(

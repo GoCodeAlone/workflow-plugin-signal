@@ -161,7 +161,7 @@ func TestSignalTransportAdmitAcceptsValidPayloadIntoInbox(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lookup store: %v", err)
 	}
-	record, err := store.inbox(result.Output.GetEnvelopeRef())
+	record, err := store.inbox(result.Output.GetEnvelopeRef(), "")
 	if err != nil {
 		t.Fatalf("admitted inbox record missing: %v", err)
 	}
@@ -557,7 +557,7 @@ func assertNoInboxRecordForTransportTest(t *testing.T, envelopeRef string) {
 	if err != nil {
 		t.Fatalf("lookup store: %v", err)
 	}
-	if _, err := store.inbox(envelopeRef); err == nil {
+	if _, err := store.inbox(envelopeRef, ""); err == nil {
 		t.Fatalf("invalid transport payload created inbox record %q", envelopeRef)
 	}
 }

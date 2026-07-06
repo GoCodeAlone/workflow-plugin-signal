@@ -569,6 +569,7 @@ message EnvelopeQueueMetadata {
   int64 last_requeued_at_unix = 25;
   string last_requeued_by_ref = 26;
   string last_requeue_reason_ref = 27;
+  int64 lease_expires_at_unix = 28;
 }
 
 message EnvelopeStatusConfig {
@@ -618,6 +619,7 @@ message EnvelopeStatusItem {
   int64 last_requeued_at_unix = 22;
   string last_requeued_by_ref = 23;
   string last_requeue_reason_ref = 24;
+  int64 lease_expires_at_unix = 25;
 }
 
 message EnvelopeStatusOutput {
@@ -647,6 +649,48 @@ message OutboxEnqueueOutput {
   string envelope_ref = 1;
   string status = 2;
   EnvelopeQueueMetadata metadata = 3;
+}
+
+message OutboxEnqueueBatchConfig {
+  string store_ref = 1;
+  uint32 max_items = 2;
+}
+
+message OutboxEnqueueBatchItem {
+  SignalEnvelope envelope = 1;
+  string message_ref = 2;
+  string sender_ref = 3;
+  string recipient_ref = 4;
+  string custody_ref = 5;
+  string authz_ref = 6;
+  string idempotency_key = 7;
+  string envelope_ref = 8;
+}
+
+message OutboxEnqueueBatchInput {
+  string store_ref = 1;
+  repeated OutboxEnqueueBatchItem items = 2;
+  string batch_ref = 3;
+  int64 requested_at_unix = 4;
+}
+
+message OutboxEnqueueBatchResult {
+  string envelope_ref = 1;
+  string status = 2;
+  string message_ref = 3;
+  string sender_ref = 4;
+  string recipient_ref = 5;
+  string idempotency_key = 6;
+  bool existing = 7;
+  EnvelopeQueueMetadata metadata = 8;
+}
+
+message OutboxEnqueueBatchOutput {
+  string batch_ref = 1;
+  repeated OutboxEnqueueBatchResult items = 2;
+  uint32 enqueued_count = 3;
+  uint32 existing_count = 4;
+  uint32 rejected_count = 5;
 }
 
 message OutboxClaimConfig {
@@ -903,6 +947,124 @@ message InboxReceiveOutput {
   EnvelopeQueueMetadata metadata = 3;
 }
 
+message InboxClaimConfig {
+  string store_ref = 1;
+  uint32 lease_ttl_seconds = 2;
+}
+
+message InboxClaimInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string claimant_ref = 3;
+  string lease_id = 4;
+  int64 requested_at_unix = 5;
+  uint32 lease_ttl_seconds = 6;
+}
+
+message InboxClaimOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  SignalEnvelope envelope = 3;
+  string lease_ref = 4;
+  EnvelopeQueueMetadata metadata = 5;
+}
+
+message InboxReclaimStaleConfig {
+  string store_ref = 1;
+}
+
+message InboxReclaimStaleInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string reclaimed_by_ref = 3;
+  string reason_ref = 4;
+  int64 requested_at_unix = 5;
+}
+
+message InboxReclaimStaleOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  EnvelopeQueueMetadata metadata = 3;
+}
+
+message InboxReleaseConfig {
+  string store_ref = 1;
+  bool dead_letter_on_max_attempts = 2;
+}
+
+message InboxReleaseInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string lease_ref = 3;
+  string released_by_ref = 4;
+  string last_error_ref = 5;
+  uint32 max_attempts = 6;
+  int64 requested_at_unix = 7;
+  bool dead_letter_on_max_attempts = 8;
+}
+
+message InboxReleaseOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  EnvelopeQueueMetadata metadata = 3;
+}
+
+message InboxAckConfig {
+  string store_ref = 1;
+}
+
+message InboxAckInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string lease_ref = 3;
+  string acked_by_ref = 4;
+  int64 requested_at_unix = 5;
+}
+
+message InboxAckOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  EnvelopeQueueMetadata metadata = 3;
+}
+
+message InboxDeadLetterConfig {
+  string store_ref = 1;
+}
+
+message InboxDeadLetterInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string lease_ref = 3;
+  string dead_lettered_by_ref = 4;
+  string reason_ref = 5;
+  int64 requested_at_unix = 6;
+}
+
+message InboxDeadLetterOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  EnvelopeQueueMetadata metadata = 3;
+}
+
+message InboxRequeueConfig {
+  string store_ref = 1;
+}
+
+message InboxRequeueInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string requeued_by_ref = 3;
+  string reason_ref = 4;
+  int64 requested_at_unix = 5;
+  bool clear_last_error = 6;
+}
+
+message InboxRequeueOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  EnvelopeQueueMetadata metadata = 3;
+}
+
 message InboxDecryptConfig {
   string store_ref = 1;
   string identity_ref = 2;
@@ -916,6 +1078,7 @@ message InboxDecryptInput {
   string principal = 4;
   string custody_ref = 5;
   string authz_ref = 6;
+  string lease_ref = 7;
 }
 
 message InboxDecryptOutput {
@@ -923,6 +1086,82 @@ message InboxDecryptOutput {
   string error = 2;
   bytes plaintext = 3;
   EnvelopeQueueMetadata metadata = 4;
+}
+
+message SignalTransportReceipt {
+  string schema_version = 1;
+  string receipt_ref = 2;
+  string delivery_ref = 3;
+  string transport_ref = 4;
+  string subject_ref = 5;
+  string sender_ref = 6;
+  string recipient_ref = 7;
+  string envelope_ref = 8;
+  string received_envelope_ref = 9;
+  string status = 10;
+  int64 issued_at_unix = 11;
+  string issued_by_ref = 12;
+  string key_id_ref = 13;
+  string nonce = 14;
+  string payload_sha256 = 15;
+  string payload_mac = 16;
+}
+
+message TransportReceiptIssueConfig {
+  string integrity_secret_env = 1;
+  bool production_policy = 2;
+  string key_id_ref = 3;
+}
+
+message TransportReceiptIssueInput {
+  string transport_payload_json = 1;
+  SignalTransportEnvelope transport_envelope = 2;
+  string received_envelope_ref = 3;
+  string status = 4;
+  string issued_by_ref = 5;
+  string key_id_ref = 6;
+  string nonce = 7;
+  int64 requested_at_unix = 8;
+  string integrity_secret_env = 9;
+  bool production_policy = 10;
+}
+
+message TransportReceiptIssueOutput {
+  string receipt_ref = 1;
+  string receipt_json = 2;
+  SignalTransportReceipt receipt = 3;
+  string payload_sha256 = 4;
+}
+
+message TransportReceiptVerifyConfig {
+  string integrity_secret_env = 1;
+  bool production_policy = 2;
+  uint32 max_age_seconds = 3;
+}
+
+message TransportReceiptVerifyInput {
+  string receipt_json = 1;
+  SignalTransportReceipt receipt = 2;
+  string transport_payload_json = 3;
+  SignalTransportEnvelope transport_envelope = 4;
+  string expected_transport_ref = 5;
+  string expected_subject_ref = 6;
+  string expected_recipient_ref = 7;
+  string expected_envelope_ref = 8;
+  string expected_status = 9;
+  string expected_key_id_ref = 10;
+  string replay_cache_ref = 11;
+  int64 requested_at_unix = 12;
+  string integrity_secret_env = 13;
+  bool production_policy = 14;
+  uint32 max_age_seconds = 15;
+}
+
+message TransportReceiptVerifyOutput {
+  bool verified = 1;
+  string receipt_ref = 2;
+  string payload_sha256 = 3;
+  string status = 4;
 }
 
 message BlobCiphertext {
