@@ -558,6 +558,65 @@ message EnvelopeQueueMetadata {
   int64 released_at_unix = 14;
   uint32 attempt_count = 15;
   string last_error_ref = 16;
+  int64 dead_lettered_at_unix = 17;
+  string dead_lettered_by_ref = 18;
+  string reason_ref = 19;
+  string last_error_ref_sha256 = 20;
+  bool last_error_redacted = 21;
+  string reason_ref_sha256 = 22;
+  bool reason_redacted = 23;
+}
+
+message EnvelopeStatusConfig {
+  string store_ref = 1;
+  string queue = 2;
+  string status = 3;
+  string envelope_ref = 4;
+  string message_ref = 5;
+  string sender_ref = 6;
+  string recipient_ref = 7;
+  uint32 limit = 8;
+}
+
+message EnvelopeStatusInput {
+  string store_ref = 1;
+  string queue = 2;
+  string status = 3;
+  string envelope_ref = 4;
+  string message_ref = 5;
+  string sender_ref = 6;
+  string recipient_ref = 7;
+  uint32 limit = 8;
+}
+
+message EnvelopeStatusItem {
+  string envelope_ref = 1;
+  string queue = 2;
+  string status = 3;
+  string sender_ref = 4;
+  string recipient_ref = 5;
+  string message_ref = 6;
+  int64 created_at_unix = 7;
+  int64 claimed_at_unix = 8;
+  int64 received_at_unix = 9;
+  int64 acked_at_unix = 10;
+  int64 released_at_unix = 11;
+  int64 dead_lettered_at_unix = 12;
+  uint32 attempt_count = 13;
+  string last_error_ref = 14;
+  string last_error_ref_sha256 = 15;
+  bool last_error_redacted = 16;
+  string reason_ref = 17;
+  string reason_ref_sha256 = 18;
+  bool reason_redacted = 19;
+  string dead_lettered_by_ref = 20;
+}
+
+message EnvelopeStatusOutput {
+  repeated EnvelopeStatusItem items = 1;
+  uint32 count = 2;
+  bool truncated = 3;
+  string status_ref = 4;
 }
 
 message OutboxEnqueueConfig {
@@ -602,6 +661,92 @@ message OutboxClaimOutput {
   EnvelopeQueueMetadata metadata = 5;
 }
 
+message SignalTransportEnvelope {
+  string schema_version = 1;
+  string delivery_ref = 2;
+  string transport_ref = 3;
+  string subject_ref = 4;
+  string envelope_ref = 5;
+  string lease_ref = 6;
+  string sender_ref = 7;
+  string recipient_ref = 8;
+  string message_ref = 9;
+  uint32 attempt_count = 10;
+  int64 created_at_unix = 11;
+  int64 expires_at_unix = 12;
+  SignalEnvelope envelope = 13;
+  string envelope_sha256 = 14;
+  string payload_mac = 15;
+}
+
+message OutboxHandoffConfig {
+  string store_ref = 1;
+  string transport_ref = 2;
+  string subject_ref = 3;
+  string integrity_secret_env = 4;
+  bool production_policy = 5;
+}
+
+message OutboxHandoffInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string claimant_ref = 3;
+  string lease_id = 4;
+  string transport_ref = 5;
+  string subject_ref = 6;
+  string delivery_id = 7;
+  int64 expires_at_unix = 8;
+  int64 requested_at_unix = 9;
+  string integrity_secret_env = 10;
+  bool production_policy = 11;
+}
+
+message OutboxHandoffOutput {
+  string delivery_ref = 1;
+  string envelope_ref = 2;
+  string status = 3;
+  string lease_ref = 4;
+  string transport_ref = 5;
+  string subject_ref = 6;
+  string payload_sha256 = 7;
+  string transport_payload_json = 8;
+  SignalTransportEnvelope transport_envelope = 9;
+  EnvelopeQueueMetadata metadata = 10;
+}
+
+message TransportAdmitConfig {
+  string store_ref = 1;
+  string expected_transport_ref = 2;
+  string expected_subject_ref = 3;
+  string expected_recipient_ref = 4;
+  string integrity_secret_env = 5;
+  bool production_policy = 6;
+}
+
+message TransportAdmitInput {
+  string store_ref = 1;
+  string transport_payload_json = 2;
+  SignalTransportEnvelope transport_envelope = 3;
+  string expected_transport_ref = 4;
+  string expected_subject_ref = 5;
+  string expected_recipient_ref = 6;
+  string idempotency_key = 7;
+  int64 requested_at_unix = 8;
+  string integrity_secret_env = 9;
+  bool production_policy = 10;
+}
+
+message TransportAdmitOutput {
+  string delivery_ref = 1;
+  string envelope_ref = 2;
+  string status = 3;
+  string transport_ref = 4;
+  string subject_ref = 5;
+  string recipient_ref = 6;
+  string payload_sha256 = 7;
+  EnvelopeQueueMetadata metadata = 8;
+}
+
 message OutboxAckConfig {
   string store_ref = 1;
 }
@@ -622,6 +767,7 @@ message OutboxAckOutput {
 
 message OutboxReleaseConfig {
   string store_ref = 1;
+  bool dead_letter_on_max_attempts = 2;
 }
 
 message OutboxReleaseInput {
@@ -632,9 +778,29 @@ message OutboxReleaseInput {
   string last_error_ref = 5;
   uint32 max_attempts = 6;
   int64 requested_at_unix = 7;
+  bool dead_letter_on_max_attempts = 8;
 }
 
 message OutboxReleaseOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  EnvelopeQueueMetadata metadata = 3;
+}
+
+message OutboxDeadLetterConfig {
+  string store_ref = 1;
+}
+
+message OutboxDeadLetterInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string lease_ref = 3;
+  string dead_lettered_by_ref = 4;
+  string reason_ref = 5;
+  int64 requested_at_unix = 6;
+}
+
+message OutboxDeadLetterOutput {
   string envelope_ref = 1;
   string status = 2;
   EnvelopeQueueMetadata metadata = 3;
@@ -679,6 +845,64 @@ message InboxDecryptOutput {
   string error = 2;
   bytes plaintext = 3;
   EnvelopeQueueMetadata metadata = 4;
+}
+
+message BlobCiphertext {
+  string blob_ref = 1;
+  string algorithm = 2;
+  bytes nonce = 3;
+  bytes ciphertext = 4;
+  string ciphertext_sha256 = 5;
+  uint64 size = 6;
+}
+
+message BlobEncryptConfig {
+  string identity_ref = 1;
+}
+
+message BlobEncryptInput {
+  string identity_ref = 1;
+  string remote_id = 2;
+  uint32 remote_device_id = 3;
+  PreKeyBundle remote_bundle = 4;
+  string blob_ref = 5;
+  string filename = 6;
+  string content_type = 7;
+  bytes plaintext = 8;
+  string aad_context = 9;
+  int64 requested_at_unix = 10;
+}
+
+message BlobEncryptOutput {
+  BlobCiphertext blob = 1;
+  SignalEnvelope manifest_envelope = 2;
+  string manifest_ref = 3;
+}
+
+message BlobDecryptConfig {
+  string identity_ref = 1;
+  string required_principal = 2;
+}
+
+message BlobDecryptInput {
+  string identity_ref = 1;
+  string principal = 2;
+  string custody_ref = 3;
+  string authz_ref = 4;
+  SignalEnvelope manifest_envelope = 5;
+  BlobCiphertext blob = 6;
+}
+
+message BlobDecryptOutput {
+  bool denied = 1;
+  string error = 2;
+  bytes plaintext = 3;
+  string blob_ref = 4;
+  string filename = 5;
+  string content_type = 6;
+  string plaintext_sha256 = 7;
+  string ciphertext_sha256 = 8;
+  bool verified = 9;
 }
 
 message AccountKeysConfig {
@@ -739,6 +963,42 @@ message UsernameLinkDecryptOutput {
   string username = 1;
 }
 
+message UsernameCandidateArtifact {
+  string username = 1;
+  bytes username_hash = 2;
+  string username_hash_hex = 3;
+}
+
+message UsernameArtifactPrepareConfig {
+  string username = 1;
+  string candidate_nickname = 2;
+  uint32 candidate_count = 3;
+  bool include_link = 4;
+  bytes link_entropy = 5;
+}
+
+message UsernameArtifactPrepareInput {
+  string username = 1;
+  string candidate_nickname = 2;
+  uint32 candidate_count = 3;
+  bool include_link = 4;
+  bytes link_entropy = 5;
+}
+
+message UsernameArtifactPrepareOutput {
+  string username = 1;
+  bytes username_hash = 2;
+  string username_hash_hex = 3;
+  repeated UsernameCandidateArtifact candidates = 4;
+  bytes link_entropy = 5;
+  bytes encrypted_username = 6;
+  bytes link_buffer = 7;
+  string proof_status = 8;
+  bool proof_required_for_confirm = 9;
+  string algorithm = 10;
+  string upstream_tag = 11;
+}
+
 message OfficialServiceBoundaryConfig {
   string mode = 1;
   string upstream_tag = 2;
@@ -753,6 +1013,17 @@ message ServiceTransportConfig {
   string sandbox_endpoint = 3;
   repeated string requested_actions = 4;
   ApprovalPackage approval = 5;
+}
+
+message LivePolicyConfig {
+  string policy_ref = 1;
+  string mode = 2;
+  string transport_ref = 3;
+  string account_ref = 4;
+  repeated string requested_actions = 5;
+  ApprovalPackage approval = 6;
+  bool allow_operator_fixture = 7;
+  string operator_fixture_endpoint = 8;
 }
 
 message ApprovalPackage {
@@ -1071,6 +1342,9 @@ message ServiceLiveSubmitInput {
   string non_exportable_key_ref = 21;
   bool expired_credentials = 22;
   ApprovalPackage approval = 23;
+  repeated bytes username_hashes = 24;
+  repeated string username_hash_hexes = 25;
+  uint32 selected_username_hash_index = 26;
 }
 
 message ServiceSubmitOutput {
@@ -1087,6 +1361,197 @@ message ServiceSubmitOutput {
   string audit_ref = 11;
   bool live_egress_attempted = 12;
   repeated string denied_reasons = 13;
+  bool approval_ready = 14;
+  bool egress_dry_run = 15;
+  bytes reserved_username_hash = 16;
+  string reserved_username_hash_hex = 17;
+  uint32 username_hash_count = 18;
+}
+
+message LinkedDeviceCeremony {
+  string device_display_name = 1;
+  string consent_ref = 2;
+  int64 consent_expires_unix = 3;
+  string revocation_uri = 4;
+  string unlink_proof_ref = 5;
+}
+
+message ServiceOperationEnvelope {
+  string operation_id = 1;
+  string operation = 2;
+  string idempotency_key = 3;
+  string account_ref = 4;
+  string device_ref = 5;
+  string custody_ref = 6;
+  int64 requested_at_unix = 7;
+  string consent_ref = 8;
+  string audit_ref = 9;
+  string credential_ref = 10;
+  string non_exportable_key_ref = 11;
+  string recipient_ref = 12;
+  string payload_ref = 13;
+  string cursor_ref = 14;
+  string username = 15;
+  string backup_ref = 16;
+  string backup_id = 17;
+  string challenge_ref = 18;
+  string challenge_response_ref = 19;
+  LinkedDeviceCeremony linked_device = 20;
+}
+
+message ServiceOperationPrepareOutput {
+  ServiceOperationEnvelope envelope = 1;
+  string status = 2;
+  string report_classification = 3;
+  string deferred_reason = 4;
+  string audit_ref = 5;
+  bool live_egress_attempted = 6;
+  bool custody_attested = 7;
+  string custody_attestation_ref = 8;
+  repeated string readiness_warnings = 9;
+}
+
+message ServiceRegisterPrepareConfig {
+  string account_ref = 1;
+  string transport_ref = 2;
+  string mode = 3;
+}
+
+message ServiceRegisterPrepareInput {
+  string operation_id = 1;
+  string account_ref = 2;
+  string device_ref = 3;
+  string custody_ref = 4;
+  string idempotency_key = 5;
+  string username = 6;
+  string consent_ref = 7;
+  string audit_ref = 8;
+  string credential_ref = 9;
+  string non_exportable_key_ref = 10;
+  int64 requested_at_unix = 11;
+}
+
+message ServiceLinkPrepareConfig {
+  string account_ref = 1;
+  string transport_ref = 2;
+  string mode = 3;
+}
+
+message ServiceLinkPrepareInput {
+  string operation_id = 1;
+  string account_ref = 2;
+  string device_ref = 3;
+  string custody_ref = 4;
+  string idempotency_key = 5;
+  string link_code_ref = 6;
+  string consent_ref = 7;
+  string audit_ref = 8;
+  string credential_ref = 9;
+  string non_exportable_key_ref = 10;
+  int64 requested_at_unix = 11;
+  LinkedDeviceCeremony linked_device = 12;
+}
+
+message ServiceSendPrepareConfig {
+  string account_ref = 1;
+  string transport_ref = 2;
+  string mode = 3;
+}
+
+message ServiceSendPrepareInput {
+  string operation_id = 1;
+  string account_ref = 2;
+  string device_ref = 3;
+  string custody_ref = 4;
+  string idempotency_key = 5;
+  string recipient_ref = 6;
+  string payload_ref = 7;
+  string consent_ref = 8;
+  string audit_ref = 9;
+  string credential_ref = 10;
+  string non_exportable_key_ref = 11;
+  int64 requested_at_unix = 12;
+}
+
+message ServiceReceiveAdmitConfig {
+  string account_ref = 1;
+  string transport_ref = 2;
+  string mode = 3;
+}
+
+message ServiceReceiveAdmitInput {
+  string operation_id = 1;
+  string account_ref = 2;
+  string device_ref = 3;
+  string custody_ref = 4;
+  string idempotency_key = 5;
+  string cursor_ref = 6;
+  string consent_ref = 7;
+  string audit_ref = 8;
+  string credential_ref = 9;
+  string non_exportable_key_ref = 10;
+  int64 requested_at_unix = 11;
+}
+
+message ServiceChallengeRespondConfig {
+  string account_ref = 1;
+  string transport_ref = 2;
+  string mode = 3;
+}
+
+message ServiceChallengeRespondInput {
+  string operation_id = 1;
+  string account_ref = 2;
+  string device_ref = 3;
+  string custody_ref = 4;
+  string idempotency_key = 5;
+  string challenge_ref = 6;
+  string challenge_response_ref = 7;
+  string consent_ref = 8;
+  string audit_ref = 9;
+  string credential_ref = 10;
+  string non_exportable_key_ref = 11;
+  int64 requested_at_unix = 12;
+}
+
+message UsernameProofPrepareConfig {
+  string account_ref = 1;
+}
+
+message UsernameProofPrepareInput {
+  string operation_id = 1;
+  string account_ref = 2;
+  string idempotency_key = 3;
+  string username = 4;
+  string audit_ref = 5;
+  int64 requested_at_unix = 6;
+}
+
+message BackupManifestVerifyConfig {
+  string account_ref = 1;
+}
+
+message BackupManifestVerifyInput {
+  string operation_id = 1;
+  string account_ref = 2;
+  string idempotency_key = 3;
+  string backup_ref = 4;
+  string backup_id = 5;
+  string audit_ref = 6;
+  int64 requested_at_unix = 7;
+}
+
+message BackupAuthPrepareConfig {
+  string account_ref = 1;
+}
+
+message BackupAuthPrepareInput {
+  string operation_id = 1;
+  string account_ref = 2;
+  string idempotency_key = 3;
+  string backup_ref = 4;
+  string audit_ref = 5;
+  int64 requested_at_unix = 6;
 }
 
 message ServiceTestRegisterConfig {
@@ -1183,6 +1648,9 @@ message ServiceTestUsernameReserveInput {
   string non_exportable_key_ref = 9;
   string challenge_ref = 10;
   bool expired_credentials = 11;
+  repeated bytes username_hashes = 12;
+  repeated string username_hash_hexes = 13;
+  uint32 selected_username_hash_index = 14;
 }
 
 message ServiceTestBackupUploadConfig {
@@ -1232,6 +1700,9 @@ message ServiceTestOutput {
   map<string, string> secret_refs = 6;
   string credential_ref = 7;
   string audit_ref = 8;
+  bytes reserved_username_hash = 9;
+  string reserved_username_hash_hex = 10;
+  uint32 username_hash_count = 11;
 }
 
 message ServiceEnvelopeTriggerConfig {

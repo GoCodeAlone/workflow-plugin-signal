@@ -407,6 +407,22 @@
       "type": "step.signal_outbox_release"
     },
     {
+      "config": "workflow.plugins.signal.v1.EnvelopeStatusConfig",
+      "input": "workflow.plugins.signal.v1.EnvelopeStatusInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.EnvelopeStatusOutput",
+      "type": "step.signal_envelope_status"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.OutboxDeadLetterConfig",
+      "input": "workflow.plugins.signal.v1.OutboxDeadLetterInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.OutboxDeadLetterOutput",
+      "type": "step.signal_outbox_dead_letter"
+    },
+    {
       "config": "workflow.plugins.signal.v1.InboxReceiveConfig",
       "input": "workflow.plugins.signal.v1.InboxReceiveInput",
       "kind": "step",
