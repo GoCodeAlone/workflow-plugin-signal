@@ -161,7 +161,7 @@ func TestSignalTransportAdmitAcceptsValidPayloadIntoInbox(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lookup store: %v", err)
 	}
-	record, err := store.inbox(result.Output.GetEnvelopeRef())
+	record, err := store.inbox(result.Output.GetEnvelopeRef(), "")
 	if err != nil {
 		t.Fatalf("admitted inbox record missing: %v", err)
 	}
@@ -271,6 +271,144 @@ func TestSignalTransportAdmitRejectsInvalidPayloadsWithoutInboxMutation(t *testi
 	}
 }
 
+func TestSignalTransportReceiptIssueAndVerifyGatesAck(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	t.Setenv("SIGNAL_TRANSPORT_TEST_HMAC", "test-hmac-secret")
+	registerEnvelopeStoreForTransportTest(t)
+	handoff := handoffEnvelopeForTransportTest(t, "receipt-valid", 1000, 2000, "SIGNAL_TRANSPORT_TEST_HMAC", true)
+	admit, err := ExecuteSignalTransportAdmit(context.Background(), sdk.TypedStepRequest[*contracts.TransportAdmitConfig, *contracts.TransportAdmitInput]{
+		Config: validAdmitConfig(),
+		Input: &contracts.TransportAdmitInput{
+			TransportPayloadJson: handoff.Output.GetTransportPayloadJson(),
+			RequestedAtUnix:      1001,
+		},
+	})
+	if err != nil {
+		t.Fatalf("admit: %v", err)
+	}
+	issued, err := ExecuteSignalTransportReceiptIssue(context.Background(), sdk.TypedStepRequest[*contracts.TransportReceiptIssueConfig, *contracts.TransportReceiptIssueInput]{
+		Config: &contracts.TransportReceiptIssueConfig{
+			IntegritySecretEnv: "SIGNAL_TRANSPORT_TEST_HMAC",
+			ProductionPolicy:   true,
+			KeyIdRef:           "receipt-key://v1",
+		},
+		Input: &contracts.TransportReceiptIssueInput{
+			TransportPayloadJson: handoff.Output.GetTransportPayloadJson(),
+			ReceivedEnvelopeRef:  admit.Output.GetEnvelopeRef(),
+			Status:               "received",
+			IssuedByRef:          "worker://signal/transport/recipient",
+			Nonce:                "receipt-nonce-1",
+			RequestedAtUnix:      1002,
+		},
+	})
+	if err != nil {
+		t.Fatalf("issue receipt: %v", err)
+	}
+	if issued.Output.GetReceiptRef() == "" || issued.Output.GetReceiptJson() == "" || issued.Output.GetReceipt().GetPayloadMac() == "" {
+		t.Fatalf("receipt issue output = %+v", issued.Output)
+	}
+	verified, err := ExecuteSignalTransportReceiptVerify(context.Background(), sdk.TypedStepRequest[*contracts.TransportReceiptVerifyConfig, *contracts.TransportReceiptVerifyInput]{
+		Config: &contracts.TransportReceiptVerifyConfig{
+			IntegritySecretEnv: "SIGNAL_TRANSPORT_TEST_HMAC",
+			ProductionPolicy:   true,
+			MaxAgeSeconds:      60,
+		},
+		Input: &contracts.TransportReceiptVerifyInput{
+			ReceiptJson:          issued.Output.GetReceiptJson(),
+			TransportPayloadJson: handoff.Output.GetTransportPayloadJson(),
+			ExpectedTransportRef: "transport://scenario/http",
+			ExpectedSubjectRef:   "subject://space/general",
+			ExpectedRecipientRef: "principal://recipient",
+			ExpectedEnvelopeRef:  handoff.Output.GetEnvelopeRef(),
+			ExpectedStatus:       "received",
+			ExpectedKeyIdRef:     "receipt-key://v1",
+			ReplayCacheRef:       "replay-cache://scenario/receipts",
+			RequestedAtUnix:      1003,
+		},
+	})
+	if err != nil {
+		t.Fatalf("verify receipt: %v", err)
+	}
+	if !verified.Output.GetVerified() || verified.Output.GetReceiptRef() != issued.Output.GetReceiptRef() {
+		t.Fatalf("verify output = %+v", verified.Output)
+	}
+}
+
+func TestSignalTransportReceiptVerifyRejectsTamperStaleWrongSecretAndReplay(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(t *testing.T, fixture *transportReceiptFixture) *contracts.TransportReceiptVerifyInput
+	}{
+		{
+			name: "tampered receipt status",
+			mutate: func(t *testing.T, fixture *transportReceiptFixture) *contracts.TransportReceiptVerifyInput {
+				t.Helper()
+				in := fixture.verifyInput()
+				in.ReceiptJson = mutateTransportPayloadForTest(t, in.GetReceiptJson(), func(fields map[string]any) {
+					fields["status"] = "tampered"
+				})
+				return in
+			},
+		},
+		{
+			name: "wrong route",
+			mutate: func(t *testing.T, fixture *transportReceiptFixture) *contracts.TransportReceiptVerifyInput {
+				t.Helper()
+				in := fixture.verifyInput()
+				in.ExpectedTransportRef = "transport://wrong"
+				return in
+			},
+		},
+		{
+			name: "stale receipt",
+			mutate: func(t *testing.T, fixture *transportReceiptFixture) *contracts.TransportReceiptVerifyInput {
+				t.Helper()
+				in := fixture.verifyInput()
+				in.RequestedAtUnix = 2000
+				return in
+			},
+		},
+		{
+			name: "wrong secret",
+			mutate: func(t *testing.T, fixture *transportReceiptFixture) *contracts.TransportReceiptVerifyInput {
+				t.Helper()
+				in := fixture.verifyInput()
+				in.IntegritySecretEnv = "SIGNAL_TRANSPORT_BAD_HMAC"
+				return in
+			},
+		},
+		{
+			name: "replay",
+			mutate: func(t *testing.T, fixture *transportReceiptFixture) *contracts.TransportReceiptVerifyInput {
+				t.Helper()
+				in := fixture.verifyInput()
+				if _, err := ExecuteSignalTransportReceiptVerify(context.Background(), sdk.TypedStepRequest[*contracts.TransportReceiptVerifyConfig, *contracts.TransportReceiptVerifyInput]{
+					Config: validReceiptVerifyConfig(),
+					Input:  in,
+				}); err != nil {
+					t.Fatalf("first verify: %v", err)
+				}
+				return fixture.verifyInput()
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Cleanup(resetServiceTestState)
+			t.Setenv("SIGNAL_TRANSPORT_TEST_HMAC", "test-hmac-secret")
+			t.Setenv("SIGNAL_TRANSPORT_BAD_HMAC", "different-secret")
+			fixture := newTransportReceiptFixture(t)
+			_, err := ExecuteSignalTransportReceiptVerify(context.Background(), sdk.TypedStepRequest[*contracts.TransportReceiptVerifyConfig, *contracts.TransportReceiptVerifyInput]{
+				Config: validReceiptVerifyConfig(),
+				Input:  tt.mutate(t, fixture),
+			})
+			if err == nil {
+				t.Fatal("receipt verify accepted invalid receipt")
+			}
+		})
+	}
+}
+
 func registerEnvelopeStoreForTransportTest(t *testing.T) {
 	t.Helper()
 	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{
@@ -283,6 +421,70 @@ func registerEnvelopeStoreForTransportTest(t *testing.T) {
 	}
 	if err := store.Init(); err != nil {
 		t.Fatalf("store init: %v", err)
+	}
+}
+
+type transportReceiptFixture struct {
+	handoff *sdk.TypedStepResult[*contracts.OutboxHandoffOutput]
+	admit   *sdk.TypedStepResult[*contracts.TransportAdmitOutput]
+	receipt *sdk.TypedStepResult[*contracts.TransportReceiptIssueOutput]
+}
+
+func newTransportReceiptFixture(t *testing.T) *transportReceiptFixture {
+	t.Helper()
+	registerEnvelopeStoreForTransportTest(t)
+	handoff := handoffEnvelopeForTransportTest(t, strings.ReplaceAll(t.Name(), "/", "-"), 1000, 2000, "SIGNAL_TRANSPORT_TEST_HMAC", true)
+	admit, err := ExecuteSignalTransportAdmit(context.Background(), sdk.TypedStepRequest[*contracts.TransportAdmitConfig, *contracts.TransportAdmitInput]{
+		Config: validAdmitConfig(),
+		Input: &contracts.TransportAdmitInput{
+			TransportPayloadJson: handoff.Output.GetTransportPayloadJson(),
+			RequestedAtUnix:      1001,
+		},
+	})
+	if err != nil {
+		t.Fatalf("admit fixture: %v", err)
+	}
+	receipt, err := ExecuteSignalTransportReceiptIssue(context.Background(), sdk.TypedStepRequest[*contracts.TransportReceiptIssueConfig, *contracts.TransportReceiptIssueInput]{
+		Config: &contracts.TransportReceiptIssueConfig{
+			IntegritySecretEnv: "SIGNAL_TRANSPORT_TEST_HMAC",
+			ProductionPolicy:   true,
+			KeyIdRef:           "receipt-key://v1",
+		},
+		Input: &contracts.TransportReceiptIssueInput{
+			TransportPayloadJson: handoff.Output.GetTransportPayloadJson(),
+			ReceivedEnvelopeRef:  admit.Output.GetEnvelopeRef(),
+			Status:               "received",
+			IssuedByRef:          "worker://signal/transport/recipient",
+			Nonce:                "receipt-nonce-" + strings.ReplaceAll(t.Name(), "/", "-"),
+			RequestedAtUnix:      1002,
+		},
+	})
+	if err != nil {
+		t.Fatalf("receipt fixture: %v", err)
+	}
+	return &transportReceiptFixture{handoff: handoff, admit: admit, receipt: receipt}
+}
+
+func (f *transportReceiptFixture) verifyInput() *contracts.TransportReceiptVerifyInput {
+	return &contracts.TransportReceiptVerifyInput{
+		ReceiptJson:          f.receipt.Output.GetReceiptJson(),
+		TransportPayloadJson: f.handoff.Output.GetTransportPayloadJson(),
+		ExpectedTransportRef: "transport://scenario/http",
+		ExpectedSubjectRef:   "subject://space/general",
+		ExpectedRecipientRef: "principal://recipient",
+		ExpectedEnvelopeRef:  f.handoff.Output.GetEnvelopeRef(),
+		ExpectedStatus:       "received",
+		ExpectedKeyIdRef:     "receipt-key://v1",
+		ReplayCacheRef:       "replay-cache://scenario/receipts",
+		RequestedAtUnix:      1003,
+	}
+}
+
+func validReceiptVerifyConfig() *contracts.TransportReceiptVerifyConfig {
+	return &contracts.TransportReceiptVerifyConfig{
+		IntegritySecretEnv: "SIGNAL_TRANSPORT_TEST_HMAC",
+		ProductionPolicy:   true,
+		MaxAgeSeconds:      60,
 	}
 }
 
@@ -355,7 +557,7 @@ func assertNoInboxRecordForTransportTest(t *testing.T, envelopeRef string) {
 	if err != nil {
 		t.Fatalf("lookup store: %v", err)
 	}
-	if _, err := store.inbox(envelopeRef); err == nil {
+	if _, err := store.inbox(envelopeRef, ""); err == nil {
 		t.Fatalf("invalid transport payload created inbox record %q", envelopeRef)
 	}
 }

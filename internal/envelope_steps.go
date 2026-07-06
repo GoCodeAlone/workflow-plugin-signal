@@ -30,6 +30,42 @@ func ExecuteSignalOutboxEnqueue(
 	}, nil
 }
 
+func ExecuteSignalOutboxEnqueueBatch(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.OutboxEnqueueBatchConfig, *contracts.OutboxEnqueueBatchInput],
+) (*sdk.TypedStepResult[*contracts.OutboxEnqueueBatchOutput], error) {
+	input := &contracts.OutboxEnqueueBatchInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		Items:           req.Input.GetItems(),
+		BatchRef:        req.Input.GetBatchRef(),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	results, err := store.enqueueOutboxBatch(input, req.Config.GetMaxItems())
+	if err != nil {
+		return nil, err
+	}
+	var enqueuedCount, existingCount uint32
+	for _, result := range results {
+		if result.GetExisting() {
+			existingCount++
+		} else {
+			enqueuedCount++
+		}
+	}
+	return &sdk.TypedStepResult[*contracts.OutboxEnqueueBatchOutput]{
+		Output: &contracts.OutboxEnqueueBatchOutput{
+			BatchRef:      firstNonEmpty(input.GetBatchRef(), "signal-outbox-batch://"+sanitizeEnvelopeRefPart(input.GetStoreRef())),
+			Items:         results,
+			EnqueuedCount: enqueuedCount,
+			ExistingCount: existingCount,
+		},
+	}, nil
+}
+
 func ExecuteSignalOutboxClaim(
 	_ context.Context,
 	req sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput],
@@ -241,6 +277,182 @@ func ExecuteSignalInboxReceive(
 	}, nil
 }
 
+func ExecuteSignalInboxClaim(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.InboxClaimConfig, *contracts.InboxClaimInput],
+) (*sdk.TypedStepResult[*contracts.InboxClaimOutput], error) {
+	input := &contracts.InboxClaimInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		EnvelopeRef:     req.Input.GetEnvelopeRef(),
+		ClaimantRef:     req.Input.GetClaimantRef(),
+		LeaseId:         req.Input.GetLeaseId(),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+		LeaseTtlSeconds: firstNonZero(req.Input.GetLeaseTtlSeconds(), req.Config.GetLeaseTtlSeconds()),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.claimInbox(input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.InboxClaimOutput]{
+		Output: &contracts.InboxClaimOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Envelope:    cloneSignalEnvelope(record.Envelope),
+			LeaseRef:    record.LeaseRef,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalInboxReclaimStale(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.InboxReclaimStaleConfig, *contracts.InboxReclaimStaleInput],
+) (*sdk.TypedStepResult[*contracts.InboxReclaimStaleOutput], error) {
+	input := &contracts.InboxReclaimStaleInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		EnvelopeRef:     req.Input.GetEnvelopeRef(),
+		ReclaimedByRef:  req.Input.GetReclaimedByRef(),
+		ReasonRef:       req.Input.GetReasonRef(),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.reclaimStaleInbox(input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.InboxReclaimStaleOutput]{
+		Output: &contracts.InboxReclaimStaleOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalInboxRelease(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.InboxReleaseConfig, *contracts.InboxReleaseInput],
+) (*sdk.TypedStepResult[*contracts.InboxReleaseOutput], error) {
+	input := &contracts.InboxReleaseInput{
+		StoreRef:                firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		EnvelopeRef:             req.Input.GetEnvelopeRef(),
+		LeaseRef:                req.Input.GetLeaseRef(),
+		ReleasedByRef:           req.Input.GetReleasedByRef(),
+		LastErrorRef:            req.Input.GetLastErrorRef(),
+		MaxAttempts:             req.Input.GetMaxAttempts(),
+		RequestedAtUnix:         req.Input.GetRequestedAtUnix(),
+		DeadLetterOnMaxAttempts: req.Input.GetDeadLetterOnMaxAttempts(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.releaseInbox(input, req.Config.GetDeadLetterOnMaxAttempts() || input.GetDeadLetterOnMaxAttempts())
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.InboxReleaseOutput]{
+		Output: &contracts.InboxReleaseOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalInboxAck(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.InboxAckConfig, *contracts.InboxAckInput],
+) (*sdk.TypedStepResult[*contracts.InboxAckOutput], error) {
+	input := &contracts.InboxAckInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		EnvelopeRef:     req.Input.GetEnvelopeRef(),
+		LeaseRef:        req.Input.GetLeaseRef(),
+		AckedByRef:      req.Input.GetAckedByRef(),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.ackInbox(input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.InboxAckOutput]{
+		Output: &contracts.InboxAckOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalInboxDeadLetter(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.InboxDeadLetterConfig, *contracts.InboxDeadLetterInput],
+) (*sdk.TypedStepResult[*contracts.InboxDeadLetterOutput], error) {
+	input := &contracts.InboxDeadLetterInput{
+		StoreRef:          firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		EnvelopeRef:       req.Input.GetEnvelopeRef(),
+		LeaseRef:          req.Input.GetLeaseRef(),
+		DeadLetteredByRef: req.Input.GetDeadLetteredByRef(),
+		ReasonRef:         req.Input.GetReasonRef(),
+		RequestedAtUnix:   req.Input.GetRequestedAtUnix(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.deadLetterInbox(input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.InboxDeadLetterOutput]{
+		Output: &contracts.InboxDeadLetterOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalInboxRequeue(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.InboxRequeueConfig, *contracts.InboxRequeueInput],
+) (*sdk.TypedStepResult[*contracts.InboxRequeueOutput], error) {
+	input := &contracts.InboxRequeueInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		EnvelopeRef:     req.Input.GetEnvelopeRef(),
+		RequeuedByRef:   req.Input.GetRequeuedByRef(),
+		ReasonRef:       req.Input.GetReasonRef(),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+		ClearLastError:  req.Input.GetClearLastError(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.requeueInbox(input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.InboxRequeueOutput]{
+		Output: &contracts.InboxRequeueOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
 func ExecuteSignalInboxDecrypt(
 	ctx context.Context,
 	req sdk.TypedStepRequest[*contracts.InboxDecryptConfig, *contracts.InboxDecryptInput],
@@ -255,7 +467,7 @@ func ExecuteSignalInboxDecrypt(
 	if req.Input.GetAuthzRef() == "" {
 		return nil, fmt.Errorf("signal inbox decrypt: authz_ref is required")
 	}
-	record, err := store.inbox(req.Input.GetEnvelopeRef())
+	record, err := store.inbox(req.Input.GetEnvelopeRef(), req.Input.GetLeaseRef())
 	if err != nil {
 		return nil, err
 	}

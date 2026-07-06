@@ -106,10 +106,12 @@ type envelopeRecord struct {
 	CustodyRef         string                    `json:"custody_ref,omitempty"`
 	AuthzRef           string                    `json:"authz_ref,omitempty"`
 	MessageRef         string                    `json:"message_ref,omitempty"`
+	IdempotencyKey     string                    `json:"idempotency_key,omitempty"`
 	CreatedAtUnix      int64                     `json:"created_at_unix,omitempty"`
 	ClaimedAtUnix      int64                     `json:"claimed_at_unix,omitempty"`
 	ReceivedAtUnix     int64                     `json:"received_at_unix,omitempty"`
 	LeaseRef           string                    `json:"lease_ref,omitempty"`
+	LeaseExpiresAtUnix int64                     `json:"lease_expires_at_unix,omitempty"`
 	AckedAtUnix        int64                     `json:"acked_at_unix,omitempty"`
 	ReleasedAtUnix     int64                     `json:"released_at_unix,omitempty"`
 	AttemptCount       uint32                    `json:"attempt_count,omitempty"`
@@ -294,16 +296,17 @@ func (s *envelopeStore) enqueueOutbox(in *contracts.OutboxEnqueueInput) (*envelo
 	ref := envelopeRef("outbox", in.GetIdempotencyKey(), in.GetSenderRef(), in.GetRecipientRef(), in.GetMessageRef())
 	now := envelopeUnixTime(in.GetRequestedAtUnix())
 	record := &envelopeRecord{
-		Envelope:      cloneSignalEnvelope(in.GetEnvelope()),
-		EnvelopeRef:   ref,
-		Queue:         "outbox",
-		Status:        "queued",
-		SenderRef:     in.GetSenderRef(),
-		RecipientRef:  in.GetRecipientRef(),
-		CustodyRef:    in.GetCustodyRef(),
-		AuthzRef:      in.GetAuthzRef(),
-		MessageRef:    in.GetMessageRef(),
-		CreatedAtUnix: now,
+		Envelope:       cloneSignalEnvelope(in.GetEnvelope()),
+		EnvelopeRef:    ref,
+		Queue:          "outbox",
+		Status:         "queued",
+		SenderRef:      in.GetSenderRef(),
+		RecipientRef:   in.GetRecipientRef(),
+		CustodyRef:     in.GetCustodyRef(),
+		AuthzRef:       in.GetAuthzRef(),
+		MessageRef:     in.GetMessageRef(),
+		IdempotencyKey: in.GetIdempotencyKey(),
+		CreatedAtUnix:  now,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -313,6 +316,113 @@ func (s *envelopeStore) enqueueOutbox(in *contracts.OutboxEnqueueInput) (*envelo
 		return nil, err
 	}
 	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) enqueueOutboxBatch(in *contracts.OutboxEnqueueBatchInput, maxItems uint32) ([]*contracts.OutboxEnqueueBatchResult, error) {
+	if in == nil {
+		return nil, fmt.Errorf("signal outbox enqueue batch: input is required")
+	}
+	items := in.GetItems()
+	if len(items) == 0 {
+		return nil, fmt.Errorf("signal outbox enqueue batch: items are required")
+	}
+	if maxItems == 0 {
+		maxItems = 100
+	}
+	if len(items) > int(maxItems) {
+		return nil, fmt.Errorf("signal outbox enqueue batch: item count exceeds max_items")
+	}
+	type preparedItem struct {
+		item   *contracts.OutboxEnqueueBatchItem
+		ref    string
+		record *envelopeRecord
+	}
+	seenRefs := map[string]struct{}{}
+	seenIdempotency := map[string]struct{}{}
+	seenRecipients := map[string]struct{}{}
+	prepared := make([]preparedItem, 0, len(items))
+	now := envelopeUnixTime(in.GetRequestedAtUnix())
+	for i, item := range items {
+		if item == nil {
+			return nil, fmt.Errorf("signal outbox enqueue batch: item %d is required", i)
+		}
+		if item.GetEnvelope() == nil {
+			return nil, fmt.Errorf("signal outbox enqueue batch: item %d envelope is required", i)
+		}
+		if len(item.GetEnvelope().GetCiphertext()) == 0 {
+			return nil, fmt.Errorf("signal outbox enqueue batch: item %d ciphertext is required", i)
+		}
+		if item.GetCustodyRef() == "" {
+			return nil, fmt.Errorf("signal outbox enqueue batch: item %d custody_ref is required", i)
+		}
+		if item.GetAuthzRef() == "" {
+			return nil, fmt.Errorf("signal outbox enqueue batch: item %d authz_ref is required", i)
+		}
+		if item.GetSenderRef() == "" {
+			return nil, fmt.Errorf("signal outbox enqueue batch: item %d sender_ref is required", i)
+		}
+		if item.GetRecipientRef() == "" {
+			return nil, fmt.Errorf("signal outbox enqueue batch: item %d recipient_ref is required", i)
+		}
+		if item.GetIdempotencyKey() == "" && item.GetMessageRef() == "" {
+			return nil, fmt.Errorf("signal outbox enqueue batch: item %d idempotency_key or message_ref is required", i)
+		}
+		ref := firstNonEmpty(item.GetEnvelopeRef(), envelopeRef("outbox", item.GetIdempotencyKey(), item.GetSenderRef(), item.GetRecipientRef(), item.GetMessageRef()))
+		if _, ok := seenRefs[ref]; ok {
+			return nil, fmt.Errorf("signal outbox enqueue batch: duplicate envelope_ref")
+		}
+		seenRefs[ref] = struct{}{}
+		if key := item.GetIdempotencyKey(); key != "" {
+			if _, ok := seenIdempotency[key]; ok {
+				return nil, fmt.Errorf("signal outbox enqueue batch: duplicate idempotency_key")
+			}
+			seenIdempotency[key] = struct{}{}
+		}
+		if recipient := item.GetRecipientRef(); recipient != "" {
+			if _, ok := seenRecipients[recipient]; ok {
+				return nil, fmt.Errorf("signal outbox enqueue batch: duplicate recipient_ref")
+			}
+			seenRecipients[recipient] = struct{}{}
+		}
+		prepared = append(prepared, preparedItem{
+			item: item,
+			ref:  ref,
+			record: &envelopeRecord{
+				Envelope:       cloneSignalEnvelope(item.GetEnvelope()),
+				EnvelopeRef:    ref,
+				Queue:          "outbox",
+				Status:         "queued",
+				SenderRef:      item.GetSenderRef(),
+				RecipientRef:   item.GetRecipientRef(),
+				CustodyRef:     item.GetCustodyRef(),
+				AuthzRef:       item.GetAuthzRef(),
+				MessageRef:     item.GetMessageRef(),
+				IdempotencyKey: item.GetIdempotencyKey(),
+				CreatedAtUnix:  now,
+			},
+		})
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	before := cloneEnvelopeStoreState(s.state)
+	results := make([]*contracts.OutboxEnqueueBatchResult, 0, len(prepared))
+	for _, candidate := range prepared {
+		if existing := s.state.Outbox[candidate.ref]; existing != nil {
+			if !outboxRecordMatchesBatchItem(existing, candidate.item) {
+				return nil, fmt.Errorf("signal outbox enqueue batch: idempotent retry mismatch for %q", candidate.ref)
+			}
+			results = append(results, outboxBatchResult(existing, true))
+			continue
+		}
+		s.state.Outbox[candidate.ref] = candidate.record
+		results = append(results, outboxBatchResult(candidate.record, false))
+	}
+	s.enforceRetentionLocked(s.state.Outbox)
+	if err := s.persistLocked(); err != nil {
+		s.state = before
+		return nil, err
+	}
+	return results, nil
 }
 
 func (s *envelopeStore) claimOutbox(in *contracts.OutboxClaimInput) (*envelopeRecord, error) {
@@ -655,7 +765,241 @@ func (s *envelopeStore) receiveInbox(in *contracts.InboxReceiveInput) (*envelope
 	return cloneEnvelopeRecord(record), nil
 }
 
-func (s *envelopeStore) inbox(ref string) (*envelopeRecord, error) {
+func (s *envelopeStore) claimInbox(in *contracts.InboxClaimInput) (*envelopeRecord, error) {
+	if in.GetEnvelopeRef() == "" {
+		return nil, fmt.Errorf("signal inbox claim: envelope_ref is required")
+	}
+	if in.GetClaimantRef() == "" {
+		return nil, fmt.Errorf("signal inbox claim: claimant_ref is required")
+	}
+	now := envelopeUnixTime(in.GetRequestedAtUnix())
+	ttl := in.GetLeaseTtlSeconds()
+	if ttl == 0 {
+		ttl = 300
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record := s.state.Inbox[in.GetEnvelopeRef()]
+	if record == nil {
+		return nil, fmt.Errorf("signal inbox claim: %q is not received", in.GetEnvelopeRef())
+	}
+	if record.Status != "received" {
+		return nil, fmt.Errorf("signal inbox claim: %q is %s", in.GetEnvelopeRef(), record.Status)
+	}
+	record.Status = "claimed"
+	record.ClaimedAtUnix = now
+	record.LeaseRef = "lease://signal/inbox/" + sanitizeEnvelopeRefPart(firstNonEmpty(in.GetLeaseId(), in.GetClaimantRef())) + "/" + sanitizeEnvelopeRefPart(in.GetEnvelopeRef())
+	record.LeaseExpiresAtUnix = now + int64(ttl)
+	record.ReleasedAtUnix = 0
+	if err := s.persistLocked(); err != nil {
+		return nil, err
+	}
+	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) releaseInbox(in *contracts.InboxReleaseInput, deadLetterOnMaxAttempts bool) (*envelopeRecord, error) {
+	if in.GetEnvelopeRef() == "" {
+		return nil, fmt.Errorf("signal inbox release: envelope_ref is required")
+	}
+	if in.GetLeaseRef() == "" {
+		return nil, fmt.Errorf("signal inbox release: lease_ref is required")
+	}
+	if in.GetReleasedByRef() == "" {
+		return nil, fmt.Errorf("signal inbox release: released_by_ref is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record := s.state.Inbox[in.GetEnvelopeRef()]
+	if record == nil {
+		return nil, fmt.Errorf("signal inbox release: %q is not received", in.GetEnvelopeRef())
+	}
+	if record.Status != "claimed" {
+		return nil, fmt.Errorf("signal inbox release: %q is %s", in.GetEnvelopeRef(), record.Status)
+	}
+	if record.LeaseRef != in.GetLeaseRef() {
+		return nil, fmt.Errorf("signal inbox release: lease_ref does not match active lease")
+	}
+	nextAttempt := record.AttemptCount + 1
+	if max := in.GetMaxAttempts(); max > 0 && nextAttempt >= max {
+		if deadLetterOnMaxAttempts {
+			record.Status = "dead_lettered"
+			record.DeadLetteredAtUnix = envelopeUnixTime(in.GetRequestedAtUnix())
+			record.DeadLetteredByRef = in.GetReleasedByRef()
+			record.AttemptCount = nextAttempt
+			record.LastErrorRef = in.GetLastErrorRef()
+			record.LeaseRef = ""
+			record.LeaseExpiresAtUnix = 0
+			if err := s.persistLocked(); err != nil {
+				return nil, err
+			}
+			return cloneEnvelopeRecord(record), nil
+		}
+		return nil, fmt.Errorf("signal inbox release: max attempts reached")
+	}
+	record.Status = "received"
+	record.LeaseRef = ""
+	record.LeaseExpiresAtUnix = 0
+	record.ClaimedAtUnix = 0
+	record.ReleasedAtUnix = envelopeUnixTime(in.GetRequestedAtUnix())
+	record.AttemptCount = nextAttempt
+	record.LastErrorRef = in.GetLastErrorRef()
+	if err := s.persistLocked(); err != nil {
+		return nil, err
+	}
+	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) ackInbox(in *contracts.InboxAckInput) (*envelopeRecord, error) {
+	if in.GetEnvelopeRef() == "" {
+		return nil, fmt.Errorf("signal inbox ack: envelope_ref is required")
+	}
+	if in.GetLeaseRef() == "" {
+		return nil, fmt.Errorf("signal inbox ack: lease_ref is required")
+	}
+	if in.GetAckedByRef() == "" {
+		return nil, fmt.Errorf("signal inbox ack: acked_by_ref is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record := s.state.Inbox[in.GetEnvelopeRef()]
+	if record == nil {
+		return nil, fmt.Errorf("signal inbox ack: %q is not received", in.GetEnvelopeRef())
+	}
+	if record.Status != "claimed" {
+		return nil, fmt.Errorf("signal inbox ack: %q is %s", in.GetEnvelopeRef(), record.Status)
+	}
+	if record.LeaseRef != in.GetLeaseRef() {
+		return nil, fmt.Errorf("signal inbox ack: lease_ref does not match active lease")
+	}
+	record.Status = "acked"
+	record.AckedAtUnix = envelopeUnixTime(in.GetRequestedAtUnix())
+	record.LeaseRef = ""
+	record.LeaseExpiresAtUnix = 0
+	if err := s.persistLocked(); err != nil {
+		return nil, err
+	}
+	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) deadLetterInbox(in *contracts.InboxDeadLetterInput) (*envelopeRecord, error) {
+	if in.GetEnvelopeRef() == "" {
+		return nil, fmt.Errorf("signal inbox dead-letter: envelope_ref is required")
+	}
+	if in.GetLeaseRef() == "" {
+		return nil, fmt.Errorf("signal inbox dead-letter: lease_ref is required")
+	}
+	if in.GetDeadLetteredByRef() == "" {
+		return nil, fmt.Errorf("signal inbox dead-letter: dead_lettered_by_ref is required")
+	}
+	if in.GetReasonRef() == "" {
+		return nil, fmt.Errorf("signal inbox dead-letter: reason_ref is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record := s.state.Inbox[in.GetEnvelopeRef()]
+	if record == nil {
+		return nil, fmt.Errorf("signal inbox dead-letter: %q is not received", in.GetEnvelopeRef())
+	}
+	if record.Status != "claimed" {
+		return nil, fmt.Errorf("signal inbox dead-letter: %q is %s", in.GetEnvelopeRef(), record.Status)
+	}
+	if record.LeaseRef != in.GetLeaseRef() {
+		return nil, fmt.Errorf("signal inbox dead-letter: lease_ref does not match active lease")
+	}
+	record.Status = "dead_lettered"
+	record.DeadLetteredAtUnix = envelopeUnixTime(in.GetRequestedAtUnix())
+	record.DeadLetteredByRef = in.GetDeadLetteredByRef()
+	record.ReasonRef = in.GetReasonRef()
+	record.LeaseRef = ""
+	record.LeaseExpiresAtUnix = 0
+	if err := s.persistLocked(); err != nil {
+		return nil, err
+	}
+	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) reclaimStaleInbox(in *contracts.InboxReclaimStaleInput) (*envelopeRecord, error) {
+	if in.GetEnvelopeRef() == "" {
+		return nil, fmt.Errorf("signal inbox reclaim stale: envelope_ref is required")
+	}
+	if err := requireShapedEnvelopeOperatorRef("signal inbox reclaim stale", "reclaimed_by_ref", in.GetReclaimedByRef()); err != nil {
+		return nil, err
+	}
+	if err := requireShapedEnvelopeOperatorRef("signal inbox reclaim stale", "reason_ref", in.GetReasonRef()); err != nil {
+		return nil, err
+	}
+	now := envelopeUnixTime(in.GetRequestedAtUnix())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record := s.state.Inbox[in.GetEnvelopeRef()]
+	if record == nil {
+		return nil, fmt.Errorf("signal inbox reclaim stale: %q is not claimed", in.GetEnvelopeRef())
+	}
+	if record.Status != "claimed" {
+		return nil, fmt.Errorf("signal inbox reclaim stale: %q is %s", in.GetEnvelopeRef(), record.Status)
+	}
+	if record.LeaseExpiresAtUnix == 0 || record.LeaseExpiresAtUnix > now {
+		return nil, fmt.Errorf("signal inbox reclaim stale: active lease has not expired")
+	}
+	before := cloneEnvelopeRecord(record)
+	record.Status = "received"
+	record.LeaseRef = ""
+	record.LeaseExpiresAtUnix = 0
+	record.ClaimedAtUnix = 0
+	record.ReleasedAtUnix = now
+	record.LastErrorRef = in.GetReasonRef()
+	if err := s.persistLocked(); err != nil {
+		s.state.Inbox[in.GetEnvelopeRef()] = before
+		return nil, err
+	}
+	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) requeueInbox(in *contracts.InboxRequeueInput) (*envelopeRecord, error) {
+	if in.GetEnvelopeRef() == "" {
+		return nil, fmt.Errorf("signal inbox requeue: envelope_ref is required")
+	}
+	requeuedByRef := strings.TrimSpace(in.GetRequeuedByRef())
+	reasonRef := strings.TrimSpace(in.GetReasonRef())
+	if err := requireShapedEnvelopeOperatorRef("signal inbox requeue", "requeued_by_ref", requeuedByRef); err != nil {
+		return nil, err
+	}
+	if err := requireShapedEnvelopeOperatorRef("signal inbox requeue", "reason_ref", reasonRef); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record := s.state.Inbox[in.GetEnvelopeRef()]
+	if record == nil {
+		return nil, fmt.Errorf("signal inbox requeue: %q is not dead_lettered", in.GetEnvelopeRef())
+	}
+	if record.Status != "dead_lettered" {
+		return nil, fmt.Errorf("signal inbox requeue: %q is %s", in.GetEnvelopeRef(), record.Status)
+	}
+	before := cloneEnvelopeRecord(record)
+	record.Status = "received"
+	record.LeaseRef = ""
+	record.LeaseExpiresAtUnix = 0
+	record.ClaimedAtUnix = 0
+	record.DeadLetteredAtUnix = 0
+	record.DeadLetteredByRef = ""
+	record.ReleasedAtUnix = 0
+	record.ReasonRef = ""
+	if in.GetClearLastError() {
+		record.LastErrorRef = ""
+	}
+	record.RequeueCount++
+	record.LastRequeuedAtUnix = envelopeUnixTime(in.GetRequestedAtUnix())
+	record.LastRequeuedByRef = requeuedByRef
+	record.LastRequeueReason = reasonRef
+	if err := s.persistLocked(); err != nil {
+		s.state.Inbox[in.GetEnvelopeRef()] = before
+		return nil, err
+	}
+	return cloneEnvelopeRecord(record), nil
+}
+
+func (s *envelopeStore) inbox(ref, leaseRef string) (*envelopeRecord, error) {
 	if ref == "" {
 		return nil, fmt.Errorf("signal inbox decrypt: envelope_ref is required")
 	}
@@ -664,6 +1008,21 @@ func (s *envelopeStore) inbox(ref string) (*envelopeRecord, error) {
 	record := s.state.Inbox[ref]
 	if record == nil {
 		return nil, fmt.Errorf("signal inbox decrypt: %q is not received", ref)
+	}
+	switch record.Status {
+	case "received":
+		if leaseRef != "" {
+			return nil, fmt.Errorf("signal inbox decrypt: lease_ref requires claimed record")
+		}
+	case "claimed":
+		if leaseRef == "" {
+			return nil, fmt.Errorf("signal inbox decrypt: lease_ref is required for claimed record")
+		}
+		if record.LeaseRef != leaseRef {
+			return nil, fmt.Errorf("signal inbox decrypt: lease_ref does not match active lease")
+		}
+	default:
+		return nil, fmt.Errorf("signal inbox decrypt: %q is %s", ref, record.Status)
 	}
 	return cloneEnvelopeRecord(record), nil
 }
@@ -1103,6 +1462,7 @@ func envelopeMetadata(record *envelopeRecord) *contracts.EnvelopeQueueMetadata {
 		ClaimedAtUnix:        record.ClaimedAtUnix,
 		ReceivedAtUnix:       record.ReceivedAtUnix,
 		LeaseRef:             record.LeaseRef,
+		LeaseExpiresAtUnix:   record.LeaseExpiresAtUnix,
 		AckedAtUnix:          record.AckedAtUnix,
 		ReleasedAtUnix:       record.ReleasedAtUnix,
 		AttemptCount:         record.AttemptCount,
@@ -1156,6 +1516,7 @@ func envelopeStatusItem(record *envelopeRecord) *contracts.EnvelopeStatusItem {
 		CreatedAtUnix:        record.CreatedAtUnix,
 		ClaimedAtUnix:        record.ClaimedAtUnix,
 		ReceivedAtUnix:       record.ReceivedAtUnix,
+		LeaseExpiresAtUnix:   record.LeaseExpiresAtUnix,
 		AckedAtUnix:          record.AckedAtUnix,
 		ReleasedAtUnix:       record.ReleasedAtUnix,
 		DeadLetteredAtUnix:   record.DeadLetteredAtUnix,
@@ -1214,7 +1575,7 @@ func isTerminalEnvelopePurgeStatus(queue, status string) bool {
 	case "outbox":
 		return status == "acked" || status == "dead_lettered"
 	case "inbox":
-		return status == "received"
+		return status == "received" || status == "acked" || status == "dead_lettered"
 	case "":
 		return status == "acked" || status == "dead_lettered" || status == "received"
 	default:
@@ -1239,6 +1600,44 @@ func envelopePurgeItem(record *envelopeRecord) *contracts.EnvelopePurgeItem {
 		DeadLetteredAtUnix: record.DeadLetteredAtUnix,
 		AttemptCount:       record.AttemptCount,
 	}
+}
+
+func outboxBatchResult(record *envelopeRecord, existing bool) *contracts.OutboxEnqueueBatchResult {
+	return &contracts.OutboxEnqueueBatchResult{
+		EnvelopeRef:    record.EnvelopeRef,
+		Status:         record.Status,
+		MessageRef:     record.MessageRef,
+		SenderRef:      record.SenderRef,
+		RecipientRef:   record.RecipientRef,
+		IdempotencyKey: record.IdempotencyKey,
+		Existing:       existing,
+		Metadata:       envelopeMetadata(record),
+	}
+}
+
+func outboxRecordMatchesBatchItem(record *envelopeRecord, item *contracts.OutboxEnqueueBatchItem) bool {
+	if record == nil || item == nil {
+		return false
+	}
+	if record.SenderRef != item.GetSenderRef() || record.RecipientRef != item.GetRecipientRef() || record.MessageRef != item.GetMessageRef() || record.IdempotencyKey != item.GetIdempotencyKey() {
+		return false
+	}
+	if record.CustodyRef != item.GetCustodyRef() || record.AuthzRef != item.GetAuthzRef() {
+		return false
+	}
+	return signalEnvelopeEqual(record.Envelope, item.GetEnvelope())
+}
+
+func signalEnvelopeEqual(left, right *contracts.SignalEnvelope) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return left.GetSenderId() == right.GetSenderId() &&
+		left.GetSenderDeviceId() == right.GetSenderDeviceId() &&
+		left.GetRecipientId() == right.GetRecipientId() &&
+		left.GetRecipientDeviceId() == right.GetRecipientDeviceId() &&
+		left.GetMessageType() == right.GetMessageType() &&
+		bytes.Equal(left.GetCiphertext(), right.GetCiphertext())
 }
 
 func requireShapedEnvelopeOperatorRef(contextName, field, value string) error {
@@ -1282,7 +1681,7 @@ func envelopeRecordSortTime(record *envelopeRecord) int64 {
 	if record == nil {
 		return 0
 	}
-	for _, ts := range []int64{record.CreatedAtUnix, record.ReceivedAtUnix, record.ClaimedAtUnix, record.ReleasedAtUnix, record.AckedAtUnix, record.DeadLetteredAtUnix} {
+	for _, ts := range []int64{record.CreatedAtUnix, record.ReceivedAtUnix, record.ClaimedAtUnix, record.LeaseExpiresAtUnix, record.ReleasedAtUnix, record.AckedAtUnix, record.DeadLetteredAtUnix} {
 		if ts != 0 {
 			return ts
 		}

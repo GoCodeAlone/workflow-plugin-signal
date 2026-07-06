@@ -367,6 +367,14 @@
       "type": "step.signal_outbox_enqueue"
     },
     {
+      "config": "workflow.plugins.signal.v1.OutboxEnqueueBatchConfig",
+      "input": "workflow.plugins.signal.v1.OutboxEnqueueBatchInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.OutboxEnqueueBatchOutput",
+      "type": "step.signal_outbox_enqueue_batch"
+    },
+    {
       "config": "workflow.plugins.signal.v1.OutboxClaimConfig",
       "input": "workflow.plugins.signal.v1.OutboxClaimInput",
       "kind": "step",
@@ -389,6 +397,22 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.TransportAdmitOutput",
       "type": "step.signal_transport_admit"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.TransportReceiptIssueConfig",
+      "input": "workflow.plugins.signal.v1.TransportReceiptIssueInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.TransportReceiptIssueOutput",
+      "type": "step.signal_transport_receipt_issue"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.TransportReceiptVerifyConfig",
+      "input": "workflow.plugins.signal.v1.TransportReceiptVerifyInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.TransportReceiptVerifyOutput",
+      "type": "step.signal_transport_receipt_verify"
     },
     {
       "config": "workflow.plugins.signal.v1.OutboxAckConfig",
@@ -437,6 +461,54 @@
       "mode": "strict",
       "output": "workflow.plugins.signal.v1.EnvelopePurgeOutput",
       "type": "step.signal_envelope_purge"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.InboxClaimConfig",
+      "input": "workflow.plugins.signal.v1.InboxClaimInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.InboxClaimOutput",
+      "type": "step.signal_inbox_claim"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.InboxReclaimStaleConfig",
+      "input": "workflow.plugins.signal.v1.InboxReclaimStaleInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.InboxReclaimStaleOutput",
+      "type": "step.signal_inbox_reclaim_stale"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.InboxReleaseConfig",
+      "input": "workflow.plugins.signal.v1.InboxReleaseInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.InboxReleaseOutput",
+      "type": "step.signal_inbox_release"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.InboxAckConfig",
+      "input": "workflow.plugins.signal.v1.InboxAckInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.InboxAckOutput",
+      "type": "step.signal_inbox_ack"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.InboxDeadLetterConfig",
+      "input": "workflow.plugins.signal.v1.InboxDeadLetterInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.InboxDeadLetterOutput",
+      "type": "step.signal_inbox_dead_letter"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.InboxRequeueConfig",
+      "input": "workflow.plugins.signal.v1.InboxRequeueInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.InboxRequeueOutput",
+      "type": "step.signal_inbox_requeue"
     },
     {
       "config": "workflow.plugins.signal.v1.InboxReceiveConfig",
