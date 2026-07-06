@@ -372,6 +372,125 @@ message PublicPreKeyResolveOutput {
   string identity_key_fingerprint = 8;
 }
 
+message DeviceDirectoryConfig {
+  string directory_ref = 1;
+  string backend = 2;
+  string storage_path = 3;
+  bool allow_local_file = 4;
+  uint32 retention_limit = 5;
+  string redaction_audit_token = 6;
+}
+
+message DeviceRecord {
+  string account_ref = 1;
+  string device_ref = 2;
+  string identity_ref = 3;
+  uint32 device_id = 4;
+  PreKeyBundle bundle = 5;
+  string status = 6;
+  int64 created_at_unix = 7;
+  int64 updated_at_unix = 8;
+  int64 revoked_at_unix = 9;
+  string revoked_by_ref = 10;
+  string reason_ref = 11;
+  repeated string metadata_refs = 12;
+}
+
+message DevicePublishConfig {
+  string directory_ref = 1;
+}
+
+message DevicePublishInput {
+  string directory_ref = 1;
+  string account_ref = 2;
+  string device_ref = 3;
+  string identity_ref = 4;
+  uint32 device_id = 5;
+  PreKeyBundle bundle = 6;
+  string idempotency_key = 7;
+  string published_by_ref = 8;
+  repeated string metadata_refs = 9;
+  int64 requested_at_unix = 10;
+}
+
+message DevicePublishOutput {
+  string directory_ref = 1;
+  string account_ref = 2;
+  string device_ref = 3;
+  string identity_ref = 4;
+  uint32 device_id = 5;
+  string status = 6;
+  bool existing = 7;
+  string record_ref = 8;
+  PreKeyBundle bundle = 9;
+}
+
+message DeviceListConfig {
+  string directory_ref = 1;
+  uint32 limit = 2;
+}
+
+message DeviceListInput {
+  string directory_ref = 1;
+  string account_ref = 2;
+  string status = 3;
+  uint32 limit = 4;
+}
+
+message DeviceListOutput {
+  repeated DeviceRecord devices = 1;
+  uint32 count = 2;
+  bool truncated = 3;
+}
+
+message DeviceRevokeConfig {
+  string directory_ref = 1;
+}
+
+message DeviceRevokeInput {
+  string directory_ref = 1;
+  string account_ref = 2;
+  string device_ref = 3;
+  string revoked_by_ref = 4;
+  string reason_ref = 5;
+  int64 requested_at_unix = 6;
+}
+
+message DeviceRevokeOutput {
+  string account_ref = 1;
+  string device_ref = 2;
+  string status = 3;
+  string revoked_by_ref = 4;
+  string reason_ref = 5;
+}
+
+message DeviceFanoutPrepareConfig {
+  string directory_ref = 1;
+  uint32 limit = 2;
+}
+
+message DeviceFanoutPrepareInput {
+  string directory_ref = 1;
+  string account_ref = 2;
+  string message_ref = 3;
+  uint32 limit = 4;
+}
+
+message DeviceFanoutRecipient {
+  string account_ref = 1;
+  string device_ref = 2;
+  string recipient_ref = 3;
+  string identity_ref = 4;
+  uint32 device_id = 5;
+  PreKeyBundle bundle = 6;
+}
+
+message DeviceFanoutPrepareOutput {
+  repeated DeviceFanoutRecipient recipients = 1;
+  uint32 recipient_count = 2;
+  string message_ref = 3;
+}
+
 message SignalEncryptConfig {
   string identity_ref = 1;
 }
@@ -713,6 +832,64 @@ message OutboxClaimOutput {
   EnvelopeQueueMetadata metadata = 5;
 }
 
+message OutboxClaimNextConfig {
+  string store_ref = 1;
+  string status = 2;
+  uint32 max_attempts = 3;
+}
+
+message OutboxClaimNextInput {
+  string store_ref = 1;
+  string claimant_ref = 2;
+  string lease_id = 3;
+  string status = 4;
+  string sender_ref = 5;
+  string recipient_ref = 6;
+  string message_ref = 7;
+  repeated string envelope_refs = 8;
+  int64 older_than_unix = 9;
+  int64 not_before_unix = 10;
+  uint32 max_attempts = 11;
+  int64 requested_at_unix = 12;
+}
+
+message OutboxClaimNextOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  SignalEnvelope envelope = 3;
+  string lease_ref = 4;
+  EnvelopeQueueMetadata metadata = 5;
+}
+
+message OutboxClaimBatchConfig {
+  string store_ref = 1;
+  uint32 max_items = 2;
+  string status = 3;
+  uint32 max_attempts = 4;
+}
+
+message OutboxClaimBatchInput {
+  string store_ref = 1;
+  string claimant_ref = 2;
+  string lease_id = 3;
+  string status = 4;
+  uint32 limit = 5;
+  string sender_ref = 6;
+  string recipient_ref = 7;
+  string message_ref = 8;
+  repeated string envelope_refs = 9;
+  int64 older_than_unix = 10;
+  int64 not_before_unix = 11;
+  uint32 max_attempts = 12;
+  int64 requested_at_unix = 13;
+}
+
+message OutboxClaimBatchOutput {
+  repeated OutboxClaimOutput items = 1;
+  uint32 claimed_count = 2;
+  uint32 skipped_count = 3;
+}
+
 message SignalTransportEnvelope {
   string schema_version = 1;
   string delivery_ref = 2;
@@ -766,6 +943,38 @@ message OutboxHandoffOutput {
   EnvelopeQueueMetadata metadata = 10;
 }
 
+message OutboxHandoffBatchConfig {
+  string store_ref = 1;
+  string transport_ref = 2;
+  string subject_ref = 3;
+  string integrity_secret_env = 4;
+  bool production_policy = 5;
+  uint32 max_items = 6;
+}
+
+message OutboxHandoffBatchItem {
+  string envelope_ref = 1;
+  string claimant_ref = 2;
+  string lease_id = 3;
+  string delivery_id = 4;
+}
+
+message OutboxHandoffBatchInput {
+  string store_ref = 1;
+  repeated OutboxHandoffBatchItem items = 2;
+  string transport_ref = 3;
+  string subject_ref = 4;
+  int64 expires_at_unix = 5;
+  int64 requested_at_unix = 6;
+  string integrity_secret_env = 7;
+  bool production_policy = 8;
+}
+
+message OutboxHandoffBatchOutput {
+  repeated OutboxHandoffOutput items = 1;
+  uint32 handoff_count = 2;
+}
+
 message TransportAdmitConfig {
   string store_ref = 1;
   string expected_transport_ref = 2;
@@ -799,6 +1008,38 @@ message TransportAdmitOutput {
   EnvelopeQueueMetadata metadata = 8;
 }
 
+message TransportAdmitBatchConfig {
+  string store_ref = 1;
+  string expected_transport_ref = 2;
+  string expected_subject_ref = 3;
+  string expected_recipient_ref = 4;
+  string integrity_secret_env = 5;
+  bool production_policy = 6;
+  uint32 max_items = 7;
+}
+
+message TransportAdmitBatchItem {
+  string transport_payload_json = 1;
+  SignalTransportEnvelope transport_envelope = 2;
+  string idempotency_key = 3;
+}
+
+message TransportAdmitBatchInput {
+  string store_ref = 1;
+  repeated TransportAdmitBatchItem items = 2;
+  string expected_transport_ref = 3;
+  string expected_subject_ref = 4;
+  string expected_recipient_ref = 5;
+  int64 requested_at_unix = 6;
+  string integrity_secret_env = 7;
+  bool production_policy = 8;
+}
+
+message TransportAdmitBatchOutput {
+  repeated TransportAdmitOutput items = 1;
+  uint32 admitted_count = 2;
+}
+
 message OutboxAckConfig {
   string store_ref = 1;
 }
@@ -815,6 +1056,28 @@ message OutboxAckOutput {
   string envelope_ref = 1;
   string status = 2;
   EnvelopeQueueMetadata metadata = 3;
+}
+
+message OutboxAckBatchConfig {
+  string store_ref = 1;
+  uint32 max_items = 2;
+}
+
+message OutboxAckBatchItem {
+  string envelope_ref = 1;
+  string lease_ref = 2;
+  string acked_by_ref = 3;
+}
+
+message OutboxAckBatchInput {
+  string store_ref = 1;
+  repeated OutboxAckBatchItem items = 2;
+  int64 requested_at_unix = 3;
+}
+
+message OutboxAckBatchOutput {
+  repeated OutboxAckOutput items = 1;
+  uint32 acked_count = 2;
 }
 
 message OutboxReleaseConfig {
@@ -837,6 +1100,32 @@ message OutboxReleaseOutput {
   string envelope_ref = 1;
   string status = 2;
   EnvelopeQueueMetadata metadata = 3;
+}
+
+message OutboxReleaseBatchConfig {
+  string store_ref = 1;
+  uint32 max_items = 2;
+  bool dead_letter_on_max_attempts = 3;
+}
+
+message OutboxReleaseBatchItem {
+  string envelope_ref = 1;
+  string lease_ref = 2;
+  string released_by_ref = 3;
+  string last_error_ref = 4;
+  uint32 max_attempts = 5;
+}
+
+message OutboxReleaseBatchInput {
+  string store_ref = 1;
+  repeated OutboxReleaseBatchItem items = 2;
+  int64 requested_at_unix = 3;
+  bool dead_letter_on_max_attempts = 4;
+}
+
+message OutboxReleaseBatchOutput {
+  repeated OutboxReleaseOutput items = 1;
+  uint32 released_count = 2;
 }
 
 message OutboxDeadLetterConfig {
@@ -969,6 +1258,66 @@ message InboxClaimOutput {
   EnvelopeQueueMetadata metadata = 5;
 }
 
+message InboxClaimNextConfig {
+  string store_ref = 1;
+  string status = 2;
+  uint32 lease_ttl_seconds = 3;
+  uint32 max_attempts = 4;
+}
+
+message InboxClaimNextInput {
+  string store_ref = 1;
+  string claimant_ref = 2;
+  string lease_id = 3;
+  string status = 4;
+  string recipient_ref = 5;
+  string message_ref = 6;
+  repeated string envelope_refs = 7;
+  int64 older_than_unix = 8;
+  int64 not_before_unix = 9;
+  uint32 lease_ttl_seconds = 10;
+  uint32 max_attempts = 11;
+  int64 requested_at_unix = 12;
+}
+
+message InboxClaimNextOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  SignalEnvelope envelope = 3;
+  string lease_ref = 4;
+  EnvelopeQueueMetadata metadata = 5;
+}
+
+message InboxClaimBatchConfig {
+  string store_ref = 1;
+  uint32 max_items = 2;
+  string status = 3;
+  uint32 lease_ttl_seconds = 4;
+  uint32 max_attempts = 5;
+}
+
+message InboxClaimBatchInput {
+  string store_ref = 1;
+  string claimant_ref = 2;
+  string lease_id = 3;
+  string status = 4;
+  uint32 limit = 5;
+  string recipient_ref = 6;
+  string message_ref = 7;
+  repeated string envelope_refs = 8;
+  int64 older_than_unix = 9;
+  int64 not_before_unix = 10;
+  uint32 lease_ttl_seconds = 11;
+  uint32 max_attempts = 12;
+  int64 requested_at_unix = 13;
+}
+
+message InboxClaimBatchOutput {
+  repeated InboxClaimOutput items = 1;
+  uint32 claimed_count = 2;
+  uint32 skipped_count = 3;
+}
+
 message InboxReclaimStaleConfig {
   string store_ref = 1;
 }
@@ -1009,6 +1358,32 @@ message InboxReleaseOutput {
   EnvelopeQueueMetadata metadata = 3;
 }
 
+message InboxReleaseBatchConfig {
+  string store_ref = 1;
+  uint32 max_items = 2;
+  bool dead_letter_on_max_attempts = 3;
+}
+
+message InboxReleaseBatchItem {
+  string envelope_ref = 1;
+  string lease_ref = 2;
+  string released_by_ref = 3;
+  string last_error_ref = 4;
+  uint32 max_attempts = 5;
+}
+
+message InboxReleaseBatchInput {
+  string store_ref = 1;
+  repeated InboxReleaseBatchItem items = 2;
+  int64 requested_at_unix = 3;
+  bool dead_letter_on_max_attempts = 4;
+}
+
+message InboxReleaseBatchOutput {
+  repeated InboxReleaseOutput items = 1;
+  uint32 released_count = 2;
+}
+
 message InboxAckConfig {
   string store_ref = 1;
 }
@@ -1025,6 +1400,28 @@ message InboxAckOutput {
   string envelope_ref = 1;
   string status = 2;
   EnvelopeQueueMetadata metadata = 3;
+}
+
+message InboxAckBatchConfig {
+  string store_ref = 1;
+  uint32 max_items = 2;
+}
+
+message InboxAckBatchItem {
+  string envelope_ref = 1;
+  string lease_ref = 2;
+  string acked_by_ref = 3;
+}
+
+message InboxAckBatchInput {
+  string store_ref = 1;
+  repeated InboxAckBatchItem items = 2;
+  int64 requested_at_unix = 3;
+}
+
+message InboxAckBatchOutput {
+  repeated InboxAckOutput items = 1;
+  uint32 acked_count = 2;
 }
 
 message InboxDeadLetterConfig {
@@ -1044,6 +1441,29 @@ message InboxDeadLetterOutput {
   string envelope_ref = 1;
   string status = 2;
   EnvelopeQueueMetadata metadata = 3;
+}
+
+message InboxDeadLetterBatchConfig {
+  string store_ref = 1;
+  uint32 max_items = 2;
+}
+
+message InboxDeadLetterBatchItem {
+  string envelope_ref = 1;
+  string lease_ref = 2;
+  string dead_lettered_by_ref = 3;
+  string reason_ref = 4;
+}
+
+message InboxDeadLetterBatchInput {
+  string store_ref = 1;
+  repeated InboxDeadLetterBatchItem items = 2;
+  int64 requested_at_unix = 3;
+}
+
+message InboxDeadLetterBatchOutput {
+  repeated InboxDeadLetterOutput items = 1;
+  uint32 dead_lettered_count = 2;
 }
 
 message InboxRequeueConfig {
@@ -1162,6 +1582,39 @@ message TransportReceiptVerifyOutput {
   string receipt_ref = 2;
   string payload_sha256 = 3;
   string status = 4;
+}
+
+message TransportReceiptVerifyBatchConfig {
+  string integrity_secret_env = 1;
+  bool production_policy = 2;
+  uint32 max_age_seconds = 3;
+  string expected_transport_ref = 4;
+  string expected_subject_ref = 5;
+  string expected_recipient_ref = 6;
+  string expected_key_id_ref = 7;
+  string replay_cache_ref = 8;
+  uint32 max_items = 9;
+}
+
+message TransportReceiptVerifyBatchItem {
+  string receipt_json = 1;
+  SignalTransportReceipt receipt = 2;
+  string transport_payload_json = 3;
+  SignalTransportEnvelope transport_envelope = 4;
+  string expected_envelope_ref = 5;
+  string expected_status = 6;
+}
+
+message TransportReceiptVerifyBatchInput {
+  repeated TransportReceiptVerifyBatchItem items = 1;
+  int64 requested_at_unix = 2;
+  string integrity_secret_env = 3;
+  bool production_policy = 4;
+}
+
+message TransportReceiptVerifyBatchOutput {
+  repeated TransportReceiptVerifyOutput items = 1;
+  uint32 verified_count = 2;
 }
 
 message BlobCiphertext {
