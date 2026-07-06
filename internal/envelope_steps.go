@@ -149,6 +149,77 @@ func ExecuteSignalOutboxDeadLetter(
 	}, nil
 }
 
+func ExecuteSignalOutboxRequeue(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.OutboxRequeueConfig, *contracts.OutboxRequeueInput],
+) (*sdk.TypedStepResult[*contracts.OutboxRequeueOutput], error) {
+	input := &contracts.OutboxRequeueInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		EnvelopeRef:     req.Input.GetEnvelopeRef(),
+		RequeuedByRef:   req.Input.GetRequeuedByRef(),
+		ReasonRef:       req.Input.GetReasonRef(),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+		ClearLastError:  req.Input.GetClearLastError(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	record, err := store.requeueOutbox(input)
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.OutboxRequeueOutput]{
+		Output: &contracts.OutboxRequeueOutput{
+			EnvelopeRef: record.EnvelopeRef,
+			Status:      record.Status,
+			Metadata:    envelopeMetadata(record),
+		},
+	}, nil
+}
+
+func ExecuteSignalEnvelopePurge(
+	_ context.Context,
+	req sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput],
+) (*sdk.TypedStepResult[*contracts.EnvelopePurgeOutput], error) {
+	input := &contracts.EnvelopePurgeInput{
+		StoreRef:        firstNonEmpty(req.Input.GetStoreRef(), req.Config.GetStoreRef()),
+		Queue:           firstNonEmpty(req.Input.GetQueue(), req.Config.GetQueue()),
+		Status:          firstNonEmpty(req.Input.GetStatus(), req.Config.GetStatus()),
+		EnvelopeRef:     firstNonEmpty(req.Input.GetEnvelopeRef(), req.Config.GetEnvelopeRef()),
+		MessageRef:      firstNonEmpty(req.Input.GetMessageRef(), req.Config.GetMessageRef()),
+		SenderRef:       firstNonEmpty(req.Input.GetSenderRef(), req.Config.GetSenderRef()),
+		RecipientRef:    firstNonEmpty(req.Input.GetRecipientRef(), req.Config.GetRecipientRef()),
+		OlderThanUnix:   firstNonZeroInt64(req.Input.GetOlderThanUnix(), req.Config.GetOlderThanUnix()),
+		Limit:           firstNonZero(req.Input.GetLimit(), req.Config.GetLimit()),
+		ExecutePurge:    req.Input.GetExecutePurge() || req.Config.GetExecutePurge(),
+		PurgedByRef:     req.Input.GetPurgedByRef(),
+		ReasonRef:       req.Input.GetReasonRef(),
+		RequestedAtUnix: req.Input.GetRequestedAtUnix(),
+	}
+	store, err := lookupSignalEnvelopeStore(input.GetStoreRef())
+	if err != nil {
+		return nil, err
+	}
+	items, matchedCount, _, err := store.purge(input)
+	if err != nil {
+		return nil, err
+	}
+	purgedCount := uint32(0)
+	if input.GetExecutePurge() {
+		purgedCount = uint32(len(items))
+	}
+	return &sdk.TypedStepResult[*contracts.EnvelopePurgeOutput]{
+		Output: &contracts.EnvelopePurgeOutput{
+			Items:        items,
+			MatchedCount: uint32(matchedCount),
+			PurgedCount:  purgedCount,
+			Preview:      !input.GetExecutePurge(),
+			PurgeRef:     "signal-envelope-purge://" + sanitizeEnvelopeRefPart(input.GetStoreRef()),
+		},
+	}, nil
+}
+
 func ExecuteSignalInboxReceive(
 	_ context.Context,
 	req sdk.TypedStepRequest[*contracts.InboxReceiveConfig, *contracts.InboxReceiveInput],

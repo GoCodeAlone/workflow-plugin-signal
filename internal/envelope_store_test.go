@@ -706,6 +706,361 @@ func TestEnvelopeStoreDeadLettersOutboxAndReleaseOptIn(t *testing.T) {
 	}
 }
 
+func TestEnvelopeStoreRequeuesDeadLetteredOutbox(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	store, err := newEnvelopeStoreModule("envelopes", &contracts.EnvelopeStoreConfig{StoreRef: "envelopes", Backend: "memory"})
+	if err != nil {
+		t.Fatalf("newEnvelopeStoreModule: %v", err)
+	}
+	if err := store.Init(); err != nil {
+		t.Fatalf("store init: %v", err)
+	}
+	dead, originalLease := deadLetterEnvelopeForRecoveryTest(t, "envelopes", "requeue-1", "requeue-ciphertext")
+	if _, err := ExecuteSignalOutboxRequeue(context.Background(), sdk.TypedStepRequest[*contracts.OutboxRequeueConfig, *contracts.OutboxRequeueInput]{
+		Config: &contracts.OutboxRequeueConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxRequeueInput{
+			EnvelopeRef:     dead.Output.GetEnvelopeRef(),
+			RequeuedByRef:   "not-a-shaped-ref",
+			ReasonRef:       "reason://operator/retry",
+			RequestedAtUnix: 800,
+		},
+	}); err == nil {
+		t.Fatal("requeue with unshaped operator ref succeeded")
+	}
+	requeued, err := ExecuteSignalOutboxRequeue(context.Background(), sdk.TypedStepRequest[*contracts.OutboxRequeueConfig, *contracts.OutboxRequeueInput]{
+		Config: &contracts.OutboxRequeueConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxRequeueInput{
+			EnvelopeRef:     dead.Output.GetEnvelopeRef(),
+			RequeuedByRef:   " operator://signal/retry ",
+			ReasonRef:       " reason://operator/retry ",
+			RequestedAtUnix: 800,
+			ClearLastError:  true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("requeue: %v", err)
+	}
+	if requeued.Output.GetStatus() != "queued" {
+		t.Fatalf("requeue output = %+v", requeued.Output)
+	}
+	metadata := requeued.Output.GetMetadata()
+	if metadata.GetLeaseRef() != "" || metadata.GetDeadLetteredAtUnix() != 0 || metadata.GetDeadLetteredByRef() != "" {
+		t.Fatalf("requeue did not clear terminal lease metadata: %+v", metadata)
+	}
+	if metadata.GetAttemptCount() != 1 || metadata.GetRequeueCount() != 1 || metadata.GetLastRequeuedAtUnix() != 800 {
+		t.Fatalf("requeue lineage = %+v", metadata)
+	}
+	if metadata.GetLastRequeuedByRef() != "operator://signal/retry" || metadata.GetLastRequeueReasonRef() != "reason://operator/retry" {
+		t.Fatalf("requeue refs = %+v", metadata)
+	}
+	if metadata.GetReasonRef() != "" || metadata.GetReasonRefSha256() != "" || metadata.GetReasonRedacted() {
+		t.Fatalf("requeue leaked stale dead-letter reason = %+v", metadata)
+	}
+	if metadata.GetLastErrorRef() != "" {
+		t.Fatalf("requeue clear_last_error left last_error_ref = %+v", metadata)
+	}
+	if _, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+		Config: &contracts.OutboxAckConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxAckInput{
+			EnvelopeRef: dead.Output.GetEnvelopeRef(),
+			LeaseRef:    originalLease,
+			AckedByRef:  "worker://signal/outbox",
+		},
+	}); err == nil {
+		t.Fatal("ack with pre-requeue lease succeeded")
+	}
+	claim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: dead.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox/retry",
+			LeaseId:     "requeue-claim",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim after requeue: %v", err)
+	}
+	if !bytes.Equal(claim.Output.GetEnvelope().GetCiphertext(), []byte("requeue-ciphertext")) {
+		t.Fatalf("requeued ciphertext changed: %+v", claim.Output.GetEnvelope())
+	}
+	if claim.Output.GetMetadata().GetRequeueCount() != 1 || claim.Output.GetMetadata().GetAttemptCount() != 1 {
+		t.Fatalf("claim after requeue metadata = %+v", claim.Output.GetMetadata())
+	}
+	if claim.Output.GetMetadata().GetReasonRef() != "" {
+		t.Fatalf("claim after requeue kept stale reason = %+v", claim.Output.GetMetadata())
+	}
+	acked, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+		Config: &contracts.OutboxAckConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxAckInput{
+			EnvelopeRef: claim.Output.GetEnvelopeRef(),
+			LeaseRef:    claim.Output.GetLeaseRef(),
+			AckedByRef:  "worker://signal/outbox",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ack after requeue: %v", err)
+	}
+	if acked.Output.GetStatus() != "acked" {
+		t.Fatalf("acked after requeue = %+v", acked.Output)
+	}
+	if _, err := ExecuteSignalOutboxRequeue(context.Background(), sdk.TypedStepRequest[*contracts.OutboxRequeueConfig, *contracts.OutboxRequeueInput]{
+		Config: &contracts.OutboxRequeueConfig{StoreRef: "envelopes"},
+		Input: &contracts.OutboxRequeueInput{
+			EnvelopeRef:     acked.Output.GetEnvelopeRef(),
+			RequeuedByRef:   "operator://signal/retry",
+			ReasonRef:       "reason://operator/retry",
+			RequestedAtUnix: 801,
+		},
+	}); err == nil {
+		t.Fatal("requeue of acked envelope succeeded")
+	}
+}
+
+func TestEnvelopeStorePurgesTerminalRecordsWithPreview(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	storagePath := filepath.Join(t.TempDir(), "envelopes.db")
+	cfg := &contracts.EnvelopeStoreConfig{
+		StoreRef:           "sqlite-envelopes",
+		Backend:            "sqlite",
+		StoragePath:        storagePath,
+		AllowSqliteBackend: true,
+		RetentionLimit:     16,
+	}
+	first, err := newEnvelopeStoreModule("sqlite-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new first store: %v", err)
+	}
+	if err := first.Init(); err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	active := enqueueEnvelopeForLifecycleTest(t, "sqlite-envelopes", "purge-active", "purge-active-ciphertext")
+	dead, _ := deadLetterEnvelopeForRecoveryTest(t, "sqlite-envelopes", "purge-dead", "purge-dead-ciphertext")
+	ackedFixture := enqueueEnvelopeForLifecycleTest(t, "sqlite-envelopes", "purge-acked", "purge-acked-ciphertext")
+	ackedClaim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: ackedFixture.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     "purge-acked",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim acked fixture: %v", err)
+	}
+	acked, err := ExecuteSignalOutboxAck(context.Background(), sdk.TypedStepRequest[*contracts.OutboxAckConfig, *contracts.OutboxAckInput]{
+		Config: &contracts.OutboxAckConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.OutboxAckInput{
+			EnvelopeRef: ackedClaim.Output.GetEnvelopeRef(),
+			LeaseRef:    ackedClaim.Output.GetLeaseRef(),
+			AckedByRef:  "worker://signal/outbox",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ack fixture: %v", err)
+	}
+	received, err := ExecuteSignalInboxReceive(context.Background(), sdk.TypedStepRequest[*contracts.InboxReceiveConfig, *contracts.InboxReceiveInput]{
+		Config: &contracts.InboxReceiveConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.InboxReceiveInput{
+			EnvelopeRef:    "inbox://purge/received",
+			Envelope:       ackedClaim.Output.GetEnvelope(),
+			RecipientRef:   "principal://recipient",
+			IdempotencyKey: "purge-inbox",
+		},
+	})
+	if err != nil {
+		t.Fatalf("receive fixture: %v", err)
+	}
+
+	preview, err := ExecuteSignalEnvelopePurge(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput]{
+		Config: &contracts.EnvelopePurgeConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.EnvelopePurgeInput{
+			Status:    "dead_lettered",
+			Queue:     "outbox",
+			Limit:     10,
+			ReasonRef: "reason://retention/preview",
+		},
+	})
+	if err != nil {
+		t.Fatalf("purge preview: %v", err)
+	}
+	if preview.Output.GetPurgedCount() != 0 || preview.Output.GetMatchedCount() != 1 || !preview.Output.GetPreview() {
+		t.Fatalf("preview output = %+v", preview.Output)
+	}
+	assertStatusContainsEnvelope(t, "sqlite-envelopes", dead.Output.GetEnvelopeRef())
+
+	limitedPreview, err := ExecuteSignalEnvelopePurge(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput]{
+		Config: &contracts.EnvelopePurgeConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.EnvelopePurgeInput{
+			Limit:     1,
+			ReasonRef: "reason://retention/limited-preview",
+		},
+	})
+	if err != nil {
+		t.Fatalf("limited purge preview: %v", err)
+	}
+	if limitedPreview.Output.GetMatchedCount() != 3 || len(limitedPreview.Output.GetItems()) != 1 || limitedPreview.Output.GetPurgedCount() != 0 {
+		t.Fatalf("limited preview output = %+v", limitedPreview.Output)
+	}
+
+	if _, err := ExecuteSignalEnvelopePurge(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput]{
+		Config: &contracts.EnvelopePurgeConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.EnvelopePurgeInput{
+			Queue:        "outbox",
+			Status:       "queued",
+			ExecutePurge: true,
+			PurgedByRef:  "operator://signal/retention",
+			ReasonRef:    "reason://retention/delete",
+		},
+	}); err == nil {
+		t.Fatal("destructive purge of active queued records succeeded")
+	}
+	if _, err := ExecuteSignalEnvelopePurge(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput]{
+		Config: &contracts.EnvelopePurgeConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.EnvelopePurgeInput{
+			Queue:        "outbox",
+			Status:       "dead_lettered",
+			ExecutePurge: true,
+			PurgedByRef:  "operator-without-scheme",
+			ReasonRef:    "reason://retention/delete",
+		},
+	}); err == nil {
+		t.Fatal("destructive purge with unshaped operator ref succeeded")
+	}
+	purged, err := ExecuteSignalEnvelopePurge(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput]{
+		Config: &contracts.EnvelopePurgeConfig{StoreRef: "sqlite-envelopes"},
+		Input: &contracts.EnvelopePurgeInput{
+			ExecutePurge:    true,
+			PurgedByRef:     "operator://signal/retention",
+			ReasonRef:       "reason://retention/delete",
+			RequestedAtUnix: 900,
+			Limit:           10,
+		},
+	})
+	if err != nil {
+		t.Fatalf("destructive purge: %v", err)
+	}
+	if purged.Output.GetMatchedCount() != 3 || purged.Output.GetPurgedCount() != 3 || purged.Output.GetPreview() {
+		t.Fatalf("purged output = %+v", purged.Output)
+	}
+	raw, err := json.Marshal(purged.Output)
+	if err != nil {
+		t.Fatalf("marshal purge output: %v", err)
+	}
+	for _, disallowed := range []string{
+		"purge-dead-ciphertext",
+		"purge-acked-ciphertext",
+		"custody://",
+		"authz://",
+		"lease://",
+	} {
+		if strings.Contains(string(raw), disallowed) {
+			t.Fatalf("purge output exposed %q: %s", disallowed, raw)
+		}
+	}
+	assertStatusContainsEnvelope(t, "sqlite-envelopes", active.Output.GetEnvelopeRef())
+	assertStatusOmitsEnvelope(t, "sqlite-envelopes", dead.Output.GetEnvelopeRef())
+	assertStatusOmitsEnvelope(t, "sqlite-envelopes", acked.Output.GetEnvelopeRef())
+	assertStatusOmitsEnvelope(t, "sqlite-envelopes", received.Output.GetEnvelopeRef())
+
+	resetServiceTestState()
+	second, err := newEnvelopeStoreModule("sqlite-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new second store: %v", err)
+	}
+	if err := second.Init(); err != nil {
+		t.Fatalf("second init: %v", err)
+	}
+	assertStatusContainsEnvelope(t, "sqlite-envelopes", active.Output.GetEnvelopeRef())
+	assertStatusOmitsEnvelope(t, "sqlite-envelopes", dead.Output.GetEnvelopeRef())
+	assertStatusOmitsEnvelope(t, "sqlite-envelopes", acked.Output.GetEnvelopeRef())
+	assertStatusOmitsEnvelope(t, "sqlite-envelopes", received.Output.GetEnvelopeRef())
+}
+
+func TestEnvelopeStoreObjectBackendPersistsRequeueAndPurge(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	storagePath := filepath.Join(t.TempDir(), "objects")
+	cfg := &contracts.EnvelopeStoreConfig{
+		StoreRef:                "object-recovery",
+		Backend:                 "object_store",
+		StoragePath:             storagePath,
+		AllowObjectStoreBackend: true,
+		RetentionLimit:          16,
+	}
+	first, err := newEnvelopeStoreModule("object-recovery", cfg)
+	if err != nil {
+		t.Fatalf("new first store: %v", err)
+	}
+	if err := first.Init(); err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	active := enqueueEnvelopeForLifecycleTest(t, "object-recovery", "object-recovery-active", "object-recovery-active-ciphertext")
+	recovered, _ := deadLetterEnvelopeForRecoveryTest(t, "object-recovery", "object-recovery-requeue", "object-recovery-requeue-ciphertext")
+	dead, _ := deadLetterEnvelopeForRecoveryTest(t, "object-recovery", "object-recovery-purge", "object-recovery-purge-ciphertext")
+	requeued, err := ExecuteSignalOutboxRequeue(context.Background(), sdk.TypedStepRequest[*contracts.OutboxRequeueConfig, *contracts.OutboxRequeueInput]{
+		Config: &contracts.OutboxRequeueConfig{StoreRef: "object-recovery"},
+		Input: &contracts.OutboxRequeueInput{
+			EnvelopeRef:     recovered.Output.GetEnvelopeRef(),
+			RequeuedByRef:   "operator://signal/retry",
+			ReasonRef:       "reason://retention/retry",
+			RequestedAtUnix: 910,
+		},
+	})
+	if err != nil {
+		t.Fatalf("object requeue: %v", err)
+	}
+	if requeued.Output.GetMetadata().GetRequeueCount() != 1 {
+		t.Fatalf("object requeue metadata = %+v", requeued.Output.GetMetadata())
+	}
+	assertObjectEnvelopeStoreDoesNotContain(t, storagePath, "private workflow message")
+
+	resetServiceTestState()
+	second, err := newEnvelopeStoreModule("object-recovery", cfg)
+	if err != nil {
+		t.Fatalf("new second store: %v", err)
+	}
+	if err := second.Init(); err != nil {
+		t.Fatalf("second init: %v", err)
+	}
+	status, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: "object-recovery"},
+		Input:  &contracts.EnvelopeStatusInput{EnvelopeRef: recovered.Output.GetEnvelopeRef()},
+	})
+	if err != nil {
+		t.Fatalf("status requeued after object reload: %v", err)
+	}
+	if status.Output.GetCount() != 1 || status.Output.GetItems()[0].GetStatus() != "queued" || status.Output.GetItems()[0].GetRequeueCount() != 1 {
+		t.Fatalf("object requeued status after reload = %+v", status.Output)
+	}
+	purged, err := ExecuteSignalEnvelopePurge(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput]{
+		Config: &contracts.EnvelopePurgeConfig{StoreRef: "object-recovery"},
+		Input: &contracts.EnvelopePurgeInput{
+			Queue:        "outbox",
+			Status:       "dead_lettered",
+			ExecutePurge: true,
+			PurgedByRef:  "operator://signal/retention",
+			ReasonRef:    "reason://retention/object",
+		},
+	})
+	if err != nil {
+		t.Fatalf("object purge: %v", err)
+	}
+	if purged.Output.GetPurgedCount() != 1 || purged.Output.GetItems()[0].GetEnvelopeRef() != dead.Output.GetEnvelopeRef() {
+		t.Fatalf("object purge output = %+v", purged.Output)
+	}
+
+	resetServiceTestState()
+	third, err := newEnvelopeStoreModule("object-recovery", cfg)
+	if err != nil {
+		t.Fatalf("new third store: %v", err)
+	}
+	if err := third.Init(); err != nil {
+		t.Fatalf("third init: %v", err)
+	}
+	assertStatusContainsEnvelope(t, "object-recovery", active.Output.GetEnvelopeRef())
+	assertStatusContainsEnvelope(t, "object-recovery", recovered.Output.GetEnvelopeRef())
+	assertStatusOmitsEnvelope(t, "object-recovery", dead.Output.GetEnvelopeRef())
+}
+
 func TestEnvelopeStoreFileBackendReloadsQueuedEnvelope(t *testing.T) {
 	t.Cleanup(resetServiceTestState)
 	storagePath := filepath.Join(t.TempDir(), "envelopes.json")
@@ -1155,6 +1510,78 @@ func TestEnvelopeStoreHTTPBackendPersistsWithAuthAndCAS(t *testing.T) {
 	}
 }
 
+func TestEnvelopeStoreHTTPBackendRequeueAndPurgeConflictsFailClosed(t *testing.T) {
+	t.Cleanup(resetServiceTestState)
+	fake := newEnvelopeHTTPStoreFake(t, "secret-token")
+	t.Setenv("SIGNAL_ENVELOPE_STORE_TOKEN", "secret-token")
+	cfg := &contracts.EnvelopeStoreConfig{
+		StoreRef:          "http-envelopes",
+		Backend:           "http",
+		EndpointUrl:       fake.server.URL,
+		AllowInsecureHttp: true,
+		AuthHeaderName:    "X-Signal-Envelope-Store",
+		AuthHeaderEnv:     "SIGNAL_ENVELOPE_STORE_TOKEN",
+		RetentionLimit:    8,
+	}
+	store, err := newEnvelopeStoreModule("http-envelopes", cfg)
+	if err != nil {
+		t.Fatalf("new store: %v", err)
+	}
+	if err := store.Init(); err != nil {
+		t.Fatalf("store init: %v", err)
+	}
+	dead, _ := deadLetterEnvelopeForRecoveryTest(t, "http-envelopes", "http-recovery-requeue", "http-recovery-requeue-ciphertext")
+	purgeCandidate, _ := deadLetterEnvelopeForRecoveryTest(t, "http-envelopes", "http-recovery-purge", "http-recovery-purge-ciphertext")
+
+	fake.previousGenerationMatched = false
+	fake.forceConflict = true
+	_, err = ExecuteSignalOutboxRequeue(context.Background(), sdk.TypedStepRequest[*contracts.OutboxRequeueConfig, *contracts.OutboxRequeueInput]{
+		Config: &contracts.OutboxRequeueConfig{StoreRef: "http-envelopes"},
+		Input: &contracts.OutboxRequeueInput{
+			EnvelopeRef:     dead.Output.GetEnvelopeRef(),
+			RequeuedByRef:   "operator://signal/retry",
+			ReasonRef:       "reason://retention/retry",
+			RequestedAtUnix: 920,
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "generation conflict") {
+		t.Fatalf("requeue conflict error = %v, want generation conflict", err)
+	}
+	if !fake.previousGenerationMatched {
+		t.Fatal("fake HTTP store did not observe requeue previous_generation_ref CAS")
+	}
+	statusAfterRequeueConflict, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: "http-envelopes"},
+		Input:  &contracts.EnvelopeStatusInput{EnvelopeRef: dead.Output.GetEnvelopeRef()},
+	})
+	if err != nil {
+		t.Fatalf("status after requeue conflict: %v", err)
+	}
+	if statusAfterRequeueConflict.Output.GetItems()[0].GetStatus() != "dead_lettered" || statusAfterRequeueConflict.Output.GetItems()[0].GetRequeueCount() != 0 {
+		t.Fatalf("requeue conflict mutated local state = %+v", statusAfterRequeueConflict.Output)
+	}
+
+	fake.previousGenerationMatched = false
+	_, err = ExecuteSignalEnvelopePurge(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopePurgeConfig, *contracts.EnvelopePurgeInput]{
+		Config: &contracts.EnvelopePurgeConfig{StoreRef: "http-envelopes"},
+		Input: &contracts.EnvelopePurgeInput{
+			Queue:        "outbox",
+			Status:       "dead_lettered",
+			ExecutePurge: true,
+			PurgedByRef:  "operator://signal/retention",
+			ReasonRef:    "reason://retention/http-conflict",
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "generation conflict") {
+		t.Fatalf("purge conflict error = %v, want generation conflict", err)
+	}
+	if !fake.previousGenerationMatched {
+		t.Fatal("fake HTTP store did not observe purge previous_generation_ref CAS")
+	}
+	assertStatusContainsEnvelope(t, "http-envelopes", dead.Output.GetEnvelopeRef())
+	assertStatusContainsEnvelope(t, "http-envelopes", purgeCandidate.Output.GetEnvelopeRef())
+}
+
 func TestEnvelopeStoreHTTPBackendRejectsAuthAndMalformedSnapshots(t *testing.T) {
 	t.Cleanup(resetServiceTestState)
 	fake := newEnvelopeHTTPStoreFake(t, "secret-token")
@@ -1360,6 +1787,87 @@ func enqueueEnvelopeForLifecycleTest(t *testing.T, storeRef, idempotencyKey, cip
 		t.Fatalf("enqueue lifecycle fixture: %v", err)
 	}
 	return enqueued
+}
+
+func deadLetterEnvelopeForRecoveryTest(t *testing.T, storeRef, idempotencyKey, ciphertext string) (*sdk.TypedStepResult[*contracts.OutboxDeadLetterOutput], string) {
+	t.Helper()
+	enqueued := enqueueEnvelopeForLifecycleTest(t, storeRef, idempotencyKey, ciphertext)
+	claim, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: storeRef},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: enqueued.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     idempotencyKey + "-lease",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim dead-letter fixture: %v", err)
+	}
+	released, err := ExecuteSignalOutboxRelease(context.Background(), sdk.TypedStepRequest[*contracts.OutboxReleaseConfig, *contracts.OutboxReleaseInput]{
+		Config: &contracts.OutboxReleaseConfig{StoreRef: storeRef},
+		Input: &contracts.OutboxReleaseInput{
+			EnvelopeRef:   claim.Output.GetEnvelopeRef(),
+			LeaseRef:      claim.Output.GetLeaseRef(),
+			ReleasedByRef: "worker://signal/outbox",
+			LastErrorRef:  "error://temporary/" + idempotencyKey,
+		},
+	})
+	if err != nil {
+		t.Fatalf("release dead-letter fixture: %v", err)
+	}
+	claimAgain, err := ExecuteSignalOutboxClaim(context.Background(), sdk.TypedStepRequest[*contracts.OutboxClaimConfig, *contracts.OutboxClaimInput]{
+		Config: &contracts.OutboxClaimConfig{StoreRef: storeRef},
+		Input: &contracts.OutboxClaimInput{
+			EnvelopeRef: released.Output.GetEnvelopeRef(),
+			ClaimantRef: "worker://signal/outbox",
+			LeaseId:     idempotencyKey + "-dead-letter",
+		},
+	})
+	if err != nil {
+		t.Fatalf("claim dead-letter retry fixture: %v", err)
+	}
+	dead, err := ExecuteSignalOutboxDeadLetter(context.Background(), sdk.TypedStepRequest[*contracts.OutboxDeadLetterConfig, *contracts.OutboxDeadLetterInput]{
+		Config: &contracts.OutboxDeadLetterConfig{StoreRef: storeRef},
+		Input: &contracts.OutboxDeadLetterInput{
+			EnvelopeRef:       claimAgain.Output.GetEnvelopeRef(),
+			LeaseRef:          claimAgain.Output.GetLeaseRef(),
+			DeadLetteredByRef: "worker://signal/outbox",
+			ReasonRef:         "reason://dead-letter/" + idempotencyKey,
+			RequestedAtUnix:   700,
+		},
+	})
+	if err != nil {
+		t.Fatalf("dead-letter fixture: %v", err)
+	}
+	return dead, claimAgain.Output.GetLeaseRef()
+}
+
+func assertStatusContainsEnvelope(t *testing.T, storeRef, envelopeRef string) {
+	t.Helper()
+	status, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: storeRef},
+		Input:  &contracts.EnvelopeStatusInput{EnvelopeRef: envelopeRef},
+	})
+	if err != nil {
+		t.Fatalf("status contains %q: %v", envelopeRef, err)
+	}
+	if status.Output.GetCount() == 0 {
+		t.Fatalf("status omitted %q", envelopeRef)
+	}
+}
+
+func assertStatusOmitsEnvelope(t *testing.T, storeRef, envelopeRef string) {
+	t.Helper()
+	status, err := ExecuteSignalEnvelopeStatus(context.Background(), sdk.TypedStepRequest[*contracts.EnvelopeStatusConfig, *contracts.EnvelopeStatusInput]{
+		Config: &contracts.EnvelopeStatusConfig{StoreRef: storeRef},
+		Input:  &contracts.EnvelopeStatusInput{EnvelopeRef: envelopeRef},
+	})
+	if err != nil {
+		t.Fatalf("status omits %q: %v", envelopeRef, err)
+	}
+	if status.Output.GetCount() != 0 {
+		t.Fatalf("status still includes %q: %+v", envelopeRef, status.Output)
+	}
 }
 
 func assertSQLiteSnapshotDoesNotContain(t *testing.T, storagePath string, disallowed ...string) {

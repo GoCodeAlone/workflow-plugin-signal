@@ -423,6 +423,22 @@
       "type": "step.signal_outbox_dead_letter"
     },
     {
+      "config": "workflow.plugins.signal.v1.OutboxRequeueConfig",
+      "input": "workflow.plugins.signal.v1.OutboxRequeueInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.OutboxRequeueOutput",
+      "type": "step.signal_outbox_requeue"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.EnvelopePurgeConfig",
+      "input": "workflow.plugins.signal.v1.EnvelopePurgeInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.EnvelopePurgeOutput",
+      "type": "step.signal_envelope_purge"
+    },
+    {
       "config": "workflow.plugins.signal.v1.InboxReceiveConfig",
       "input": "workflow.plugins.signal.v1.InboxReceiveInput",
       "kind": "step",

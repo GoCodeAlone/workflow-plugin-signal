@@ -565,6 +565,10 @@ message EnvelopeQueueMetadata {
   bool last_error_redacted = 21;
   string reason_ref_sha256 = 22;
   bool reason_redacted = 23;
+  uint32 requeue_count = 24;
+  int64 last_requeued_at_unix = 25;
+  string last_requeued_by_ref = 26;
+  string last_requeue_reason_ref = 27;
 }
 
 message EnvelopeStatusConfig {
@@ -610,6 +614,10 @@ message EnvelopeStatusItem {
   string reason_ref_sha256 = 18;
   bool reason_redacted = 19;
   string dead_lettered_by_ref = 20;
+  uint32 requeue_count = 21;
+  int64 last_requeued_at_unix = 22;
+  string last_requeued_by_ref = 23;
+  string last_requeue_reason_ref = 24;
 }
 
 message EnvelopeStatusOutput {
@@ -804,6 +812,76 @@ message OutboxDeadLetterOutput {
   string envelope_ref = 1;
   string status = 2;
   EnvelopeQueueMetadata metadata = 3;
+}
+
+message OutboxRequeueConfig {
+  string store_ref = 1;
+}
+
+message OutboxRequeueInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string requeued_by_ref = 3;
+  string reason_ref = 4;
+  int64 requested_at_unix = 5;
+  bool clear_last_error = 6;
+}
+
+message OutboxRequeueOutput {
+  string envelope_ref = 1;
+  string status = 2;
+  EnvelopeQueueMetadata metadata = 3;
+}
+
+message EnvelopePurgeConfig {
+  string store_ref = 1;
+  string queue = 2;
+  string status = 3;
+  string envelope_ref = 4;
+  string message_ref = 5;
+  string sender_ref = 6;
+  string recipient_ref = 7;
+  int64 older_than_unix = 8;
+  uint32 limit = 9;
+  bool execute_purge = 10;
+}
+
+message EnvelopePurgeInput {
+  string store_ref = 1;
+  string queue = 2;
+  string status = 3;
+  string envelope_ref = 4;
+  string message_ref = 5;
+  string sender_ref = 6;
+  string recipient_ref = 7;
+  int64 older_than_unix = 8;
+  uint32 limit = 9;
+  bool execute_purge = 10;
+  string purged_by_ref = 11;
+  string reason_ref = 12;
+  int64 requested_at_unix = 13;
+}
+
+message EnvelopePurgeItem {
+  string envelope_ref = 1;
+  string queue = 2;
+  string status = 3;
+  string sender_ref = 4;
+  string recipient_ref = 5;
+  string message_ref = 6;
+  int64 created_at_unix = 7;
+  int64 received_at_unix = 8;
+  int64 acked_at_unix = 9;
+  int64 dead_lettered_at_unix = 10;
+  uint32 attempt_count = 11;
+}
+
+message EnvelopePurgeOutput {
+  repeated EnvelopePurgeItem items = 1;
+  uint32 matched_count = 2;
+  uint32 purged_count = 3;
+  bool preview = 4;
+  string purge_ref = 5;
 }
 
 message InboxReceiveConfig {
