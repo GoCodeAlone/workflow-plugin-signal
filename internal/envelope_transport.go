@@ -118,9 +118,65 @@ func ExecuteSignalOutboxHandoff(
 
 func ExecuteSignalTransportAdmit(
 	_ context.Context,
-	_ sdk.TypedStepRequest[*contracts.TransportAdmitConfig, *contracts.TransportAdmitInput],
+	req sdk.TypedStepRequest[*contracts.TransportAdmitConfig, *contracts.TransportAdmitInput],
 ) (*sdk.TypedStepResult[*contracts.TransportAdmitOutput], error) {
-	return nil, fmt.Errorf("signal transport admit: not implemented")
+	cfg := req.Config
+	if cfg == nil {
+		cfg = &contracts.TransportAdmitConfig{}
+	}
+	in := req.Input
+	if in == nil {
+		in = &contracts.TransportAdmitInput{}
+	}
+	store, err := lookupSignalEnvelopeStore(firstNonEmpty(in.GetStoreRef(), cfg.GetStoreRef()))
+	if err != nil {
+		return nil, err
+	}
+	payload, err := decodeSignalTransportEnvelope(in)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateSignalTransportEnvelope(payload, cfg, in); err != nil {
+		return nil, err
+	}
+	integritySecret, err := resolveTransportIntegritySecret(
+		firstNonEmpty(in.GetIntegritySecretEnv(), cfg.GetIntegritySecretEnv()),
+		in.GetProductionPolicy() || cfg.GetProductionPolicy(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifySignalTransportEnvelopeIntegrity(payload, integritySecret); err != nil {
+		return nil, err
+	}
+	canonicalPayload, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("signal transport admit: encode transport envelope: %w", err)
+	}
+	payloadHash := sha256.Sum256(canonicalPayload)
+	requestedAt := envelopeUnixTime(in.GetRequestedAtUnix())
+	record, err := store.receiveInbox(&contracts.InboxReceiveInput{
+		EnvelopeRef:     payload.EnvelopeRef,
+		Envelope:        signalEnvelopeFromTransportJSON(payload.Envelope),
+		RecipientRef:    payload.RecipientRef,
+		IdempotencyKey:  firstNonEmpty(in.GetIdempotencyKey(), payload.DeliveryRef),
+		RequestedAtUnix: requestedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &sdk.TypedStepResult[*contracts.TransportAdmitOutput]{
+		Output: &contracts.TransportAdmitOutput{
+			DeliveryRef:   payload.DeliveryRef,
+			EnvelopeRef:   record.EnvelopeRef,
+			Status:        record.Status,
+			TransportRef:  payload.TransportRef,
+			SubjectRef:    payload.SubjectRef,
+			RecipientRef:  payload.RecipientRef,
+			PayloadSha256: hex.EncodeToString(payloadHash[:]),
+			Metadata:      envelopeMetadata(record),
+		},
+	}, nil
 }
 
 func resolveTransportIntegritySecret(envName string, production bool) ([]byte, error) {
@@ -210,5 +266,125 @@ func transportEnvelopeForJSON(envelope *contracts.SignalEnvelope) *transportSign
 		RecipientDeviceID: envelope.GetRecipientDeviceId(),
 		MessageType:       envelope.GetMessageType(),
 		Ciphertext:        envelope.GetCiphertext(),
+	}
+}
+
+func decodeSignalTransportEnvelope(in *contracts.TransportAdmitInput) (*transportEnvelopeJSON, error) {
+	if in.GetTransportPayloadJson() != "" {
+		var payload transportEnvelopeJSON
+		if err := json.Unmarshal([]byte(in.GetTransportPayloadJson()), &payload); err != nil {
+			return nil, fmt.Errorf("signal transport admit: decode transport_payload_json: %w", err)
+		}
+		return &payload, nil
+	}
+	transportEnvelope := in.GetTransportEnvelope()
+	if transportEnvelope == nil {
+		return nil, fmt.Errorf("signal transport admit: transport payload is required")
+	}
+	return &transportEnvelopeJSON{
+		SchemaVersion: transportEnvelope.GetSchemaVersion(),
+		DeliveryRef:   transportEnvelope.GetDeliveryRef(),
+		TransportRef:  transportEnvelope.GetTransportRef(),
+		SubjectRef:    transportEnvelope.GetSubjectRef(),
+		EnvelopeRef:   transportEnvelope.GetEnvelopeRef(),
+		LeaseRef:      transportEnvelope.GetLeaseRef(),
+		SenderRef:     transportEnvelope.GetSenderRef(),
+		RecipientRef:  transportEnvelope.GetRecipientRef(),
+		MessageRef:    transportEnvelope.GetMessageRef(),
+		AttemptCount:  transportEnvelope.GetAttemptCount(),
+		CreatedAtUnix: transportEnvelope.GetCreatedAtUnix(),
+		ExpiresAtUnix: transportEnvelope.GetExpiresAtUnix(),
+		Envelope:      transportEnvelopeForJSON(transportEnvelope.GetEnvelope()),
+		EnvelopeSHA:   transportEnvelope.GetEnvelopeSha256(),
+		PayloadMAC:    transportEnvelope.GetPayloadMac(),
+	}, nil
+}
+
+func validateSignalTransportEnvelope(
+	payload *transportEnvelopeJSON,
+	cfg *contracts.TransportAdmitConfig,
+	in *contracts.TransportAdmitInput,
+) error {
+	if payload.SchemaVersion != signalTransportEnvelopeSchemaVersion {
+		return fmt.Errorf("signal transport admit: unsupported schema_version")
+	}
+	if payload.DeliveryRef == "" {
+		return fmt.Errorf("signal transport admit: delivery_ref is required")
+	}
+	if payload.EnvelopeRef == "" {
+		return fmt.Errorf("signal transport admit: envelope_ref is required")
+	}
+	if payload.LeaseRef == "" {
+		return fmt.Errorf("signal transport admit: lease_ref is required")
+	}
+	if payload.TransportRef == "" {
+		return fmt.Errorf("signal transport admit: transport_ref is required")
+	}
+	if payload.SubjectRef == "" {
+		return fmt.Errorf("signal transport admit: subject_ref is required")
+	}
+	if payload.RecipientRef == "" {
+		return fmt.Errorf("signal transport admit: recipient_ref is required")
+	}
+	if payload.Envelope == nil || len(payload.Envelope.Ciphertext) == 0 {
+		return fmt.Errorf("signal transport admit: ciphertext is required")
+	}
+	if expected := firstNonEmpty(in.GetExpectedTransportRef(), cfg.GetExpectedTransportRef()); expected != "" && expected != payload.TransportRef {
+		return fmt.Errorf("signal transport admit: transport_ref mismatch")
+	}
+	if expected := firstNonEmpty(in.GetExpectedSubjectRef(), cfg.GetExpectedSubjectRef()); expected != "" && expected != payload.SubjectRef {
+		return fmt.Errorf("signal transport admit: subject_ref mismatch")
+	}
+	if expected := firstNonEmpty(in.GetExpectedRecipientRef(), cfg.GetExpectedRecipientRef()); expected != "" && expected != payload.RecipientRef {
+		return fmt.Errorf("signal transport admit: recipient_ref mismatch")
+	}
+	requestedAt := envelopeUnixTime(in.GetRequestedAtUnix())
+	if payload.ExpiresAtUnix > 0 && payload.ExpiresAtUnix <= requestedAt {
+		return fmt.Errorf("signal transport admit: payload is expired")
+	}
+	envelopeBytes, err := json.Marshal(payload.Envelope)
+	if err != nil {
+		return fmt.Errorf("signal transport admit: encode envelope checksum: %w", err)
+	}
+	envelopeHash := sha256.Sum256(envelopeBytes)
+	if payload.EnvelopeSHA != hex.EncodeToString(envelopeHash[:]) {
+		return fmt.Errorf("signal transport admit: envelope checksum mismatch")
+	}
+	return nil
+}
+
+func verifySignalTransportEnvelopeIntegrity(payload *transportEnvelopeJSON, integritySecret []byte) error {
+	if len(integritySecret) == 0 {
+		return nil
+	}
+	if payload.PayloadMAC == "" {
+		return fmt.Errorf("signal transport admit: payload_mac is required")
+	}
+	unsigned := *payload
+	unsigned.PayloadMAC = ""
+	unsignedJSON, err := json.Marshal(unsigned)
+	if err != nil {
+		return fmt.Errorf("signal transport admit: encode integrity payload: %w", err)
+	}
+	mac := hmac.New(sha256.New, integritySecret)
+	_, _ = mac.Write(unsignedJSON)
+	expected := hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(payload.PayloadMAC), []byte(expected)) {
+		return fmt.Errorf("signal transport admit: payload_mac mismatch")
+	}
+	return nil
+}
+
+func signalEnvelopeFromTransportJSON(envelope *transportSignalEnvelopeJSON) *contracts.SignalEnvelope {
+	if envelope == nil {
+		return nil
+	}
+	return &contracts.SignalEnvelope{
+		SenderId:          envelope.SenderID,
+		SenderDeviceId:    envelope.SenderDeviceID,
+		RecipientId:       envelope.RecipientID,
+		RecipientDeviceId: envelope.RecipientDeviceID,
+		MessageType:       envelope.MessageType,
+		Ciphertext:        envelope.Ciphertext,
 	}
 }
