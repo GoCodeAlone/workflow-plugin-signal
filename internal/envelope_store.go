@@ -339,7 +339,6 @@ func (s *envelopeStore) enqueueOutboxBatch(in *contracts.OutboxEnqueueBatchInput
 	}
 	seenRefs := map[string]struct{}{}
 	seenIdempotency := map[string]struct{}{}
-	seenRecipients := map[string]struct{}{}
 	prepared := make([]preparedItem, 0, len(items))
 	now := envelopeUnixTime(in.GetRequestedAtUnix())
 	for i, item := range items {
@@ -377,12 +376,6 @@ func (s *envelopeStore) enqueueOutboxBatch(in *contracts.OutboxEnqueueBatchInput
 				return nil, fmt.Errorf("signal outbox enqueue batch: duplicate idempotency_key")
 			}
 			seenIdempotency[key] = struct{}{}
-		}
-		if recipient := item.GetRecipientRef(); recipient != "" {
-			if _, ok := seenRecipients[recipient]; ok {
-				return nil, fmt.Errorf("signal outbox enqueue batch: duplicate recipient_ref")
-			}
-			seenRecipients[recipient] = struct{}{}
 		}
 		prepared = append(prepared, preparedItem{
 			item: item,

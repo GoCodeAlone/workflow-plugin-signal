@@ -1953,6 +1953,24 @@ func TestEnvelopeStoreOutboxEnqueueBatchIsAtomicAndIdempotent(t *testing.T) {
 	if retry.Output.GetEnqueuedCount() != 0 || retry.Output.GetExistingCount() != 2 {
 		t.Fatalf("retry output = %+v", retry.Output)
 	}
+	sameRecipient := &contracts.OutboxEnqueueBatchInput{
+		Items: []*contracts.OutboxEnqueueBatchItem{
+			batchEnvelopeItemForTest("batch-same-recipient-a", "principal://alice", "principal://bob", "message://batch/same/a"),
+			batchEnvelopeItemForTest("batch-same-recipient-b", "principal://alice", "principal://bob", "message://batch/same/b"),
+		},
+		BatchRef:        "batch://same-recipient/1",
+		RequestedAtUnix: 500,
+	}
+	sameRecipientOut, err := ExecuteSignalOutboxEnqueueBatch(context.Background(), sdk.TypedStepRequest[*contracts.OutboxEnqueueBatchConfig, *contracts.OutboxEnqueueBatchInput]{
+		Config: &contracts.OutboxEnqueueBatchConfig{StoreRef: "envelopes", MaxItems: 10},
+		Input:  sameRecipient,
+	})
+	if err != nil {
+		t.Fatalf("same-recipient batch enqueue: %v", err)
+	}
+	if sameRecipientOut.Output.GetEnqueuedCount() != 2 || len(sameRecipientOut.Output.GetItems()) != 2 {
+		t.Fatalf("same-recipient batch output = %+v", sameRecipientOut.Output)
+	}
 	bad := &contracts.OutboxEnqueueBatchInput{
 		Items: []*contracts.OutboxEnqueueBatchItem{
 			batchEnvelopeItemForTest("batch-good", "principal://alice", "principal://dave", "message://batch/good"),
@@ -1974,7 +1992,7 @@ func TestEnvelopeStoreOutboxEnqueueBatchIsAtomicAndIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("status: %v", err)
 	}
-	if status.Output.GetCount() != 2 {
+	if status.Output.GetCount() != 4 {
 		t.Fatalf("invalid batch mutated queue, status = %+v", status.Output)
 	}
 	mismatch := &contracts.OutboxEnqueueBatchInput{
