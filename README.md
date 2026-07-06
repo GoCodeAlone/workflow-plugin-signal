@@ -40,6 +40,8 @@ make install-local
 - `step.signal_outbox_ack` - mark a claimed outbox envelope delivered after the host transport admits it downstream.
 - `step.signal_envelope_status` - query bounded, redacted outbox/inbox delivery status without returning ciphertext or custody, authorization, or lease refs.
 - `step.signal_outbox_dead_letter` - move a claimed outbox envelope into terminal dead-letter quarantine with safe reason metadata.
+- `step.signal_outbox_requeue` - recover a dead-lettered outbox envelope to queued delivery with operator/reason refs and requeue lineage.
+- `step.signal_envelope_purge` - preview or delete terminal outbox/inbox records for retention without returning envelope bodies or sensitive refs.
 - `step.signal_inbox_receive` - admit a ciphertext envelope into an inbox queue for a recipient ref.
 - `step.signal_inbox_decrypt` - decrypt an inbox envelope only when the caller supplies custody and authorization refs.
 - `step.signal_blob_encrypt` - encrypt blob bytes with a random content key and Signal-encrypt the blob manifest/key material to a recipient.
@@ -272,9 +274,27 @@ non-empty `reason_ref`, then marks the record `dead_lettered` for audit/status
 inspection. Dead-lettered records cannot be claimed, handed off, acked, or
 released. `step.signal_outbox_release` preserves its existing max-attempt error
 behavior by default; setting `dead_letter_on_max_attempts` in config or input
-opts into converting an exhausted release into `dead_lettered`. Purge, replay,
-and broker-native DLQ topics are intentionally left to host applications or
-future storage/transport primitives.
+opts into converting an exhausted release into `dead_lettered`. Requeue and
+terminal purge are explicit operator actions; scheduled retention policies,
+provider-native lifecycle rules, and broker-native DLQ topics are intentionally
+left to host applications or future storage/transport primitives.
+
+`step.signal_outbox_requeue` recovers only `dead_lettered` outbox records. It
+requires shaped `requeued_by_ref` and `reason_ref` values, clears the active
+lease/dead-letter markers, preserves ciphertext and `attempt_count`, increments
+`requeue_count`, and records the last requeue actor/reason refs. Requeued
+records return to the normal claim, handoff, release, and ack lifecycle. A
+pre-requeue lease cannot be reused.
+
+`step.signal_envelope_purge` previews matching terminal records unless
+`execute_purge` is true. Destructive purge requires shaped `purged_by_ref` and
+`reason_ref` values and only deletes outbox `acked`/`dead_lettered` records and
+inbox `received` records. Active queued/claimed/released records are rejected
+for destructive purge. Purge output is a bounded summary and does not include
+Signal envelopes, ciphertext, custody refs, authorization refs, active lease
+refs, HMAC material, private keys, or plaintext. Scheduled retention policies,
+provider-native lifecycle rules, and broker-native DLQ topics remain out of
+scope for this plugin release.
 
 `step.signal_outbox_handoff` composes with the same outbox lifecycle for
 eventbus, broker, webhook, queue, and scenario-owned HTTP transports. It claims
