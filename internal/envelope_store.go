@@ -474,6 +474,7 @@ func (s *envelopeStore) requeueOutbox(in *contracts.OutboxRequeueInput) (*envelo
 	if record.Status != "dead_lettered" {
 		return nil, fmt.Errorf("signal outbox requeue: %q is %s", in.GetEnvelopeRef(), record.Status)
 	}
+	before := cloneEnvelopeRecord(record)
 	record.Status = "queued"
 	record.LeaseRef = ""
 	record.ClaimedAtUnix = 0
@@ -488,6 +489,7 @@ func (s *envelopeStore) requeueOutbox(in *contracts.OutboxRequeueInput) (*envelo
 	record.LastRequeuedByRef = in.GetRequeuedByRef()
 	record.LastRequeueReason = in.GetReasonRef()
 	if err := s.persistLocked(); err != nil {
+		s.state.Outbox[in.GetEnvelopeRef()] = before
 		return nil, err
 	}
 	return cloneEnvelopeRecord(record), nil
@@ -611,10 +613,12 @@ func (s *envelopeStore) purge(in *contracts.EnvelopePurgeInput) ([]*contracts.En
 		items = append(items, envelopePurgeItem(candidate.record))
 	}
 	if execute {
+		before := cloneEnvelopeStoreState(s.state)
 		for _, candidate := range candidates {
 			delete(candidate.queue, candidate.ref)
 		}
 		if err := s.persistLocked(); err != nil {
+			s.state = before
 			return nil, false, err
 		}
 	}
