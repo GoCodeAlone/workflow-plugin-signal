@@ -375,6 +375,22 @@
       "type": "step.signal_outbox_claim"
     },
     {
+      "config": "workflow.plugins.signal.v1.OutboxHandoffConfig",
+      "input": "workflow.plugins.signal.v1.OutboxHandoffInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.OutboxHandoffOutput",
+      "type": "step.signal_outbox_handoff"
+    },
+    {
+      "config": "workflow.plugins.signal.v1.TransportAdmitConfig",
+      "input": "workflow.plugins.signal.v1.TransportAdmitInput",
+      "kind": "step",
+      "mode": "strict",
+      "output": "workflow.plugins.signal.v1.TransportAdmitOutput",
+      "type": "step.signal_transport_admit"
+    },
+    {
       "config": "workflow.plugins.signal.v1.OutboxAckConfig",
       "input": "workflow.plugins.signal.v1.OutboxAckInput",
       "kind": "step",

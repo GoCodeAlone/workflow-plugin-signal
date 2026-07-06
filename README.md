@@ -34,6 +34,8 @@ make install-local
 - `step.signal_sender_unseal` - unseal sender-sealed bytes, validate the sender certificate, and restore the Signal session envelope after the configured principal gate passes.
 - `step.signal_outbox_enqueue` - queue a ciphertext envelope with sender, recipient, custody, authorization, and message refs.
 - `step.signal_outbox_claim` - claim a queued outbox envelope for host transport without exposing plaintext.
+- `step.signal_outbox_handoff` - claim a queued outbox envelope and pack a provider-neutral transport JSON payload with route, checksum, and optional HMAC metadata.
+- `step.signal_transport_admit` - validate a transport payload's route, expiry, checksum, and HMAC before admitting ciphertext into the recipient inbox.
 - `step.signal_outbox_release` - return a claimed outbox envelope to the queue for retry with ref-only failure metadata.
 - `step.signal_outbox_ack` - mark a claimed outbox envelope delivered after the host transport admits it downstream.
 - `step.signal_inbox_receive` - admit a ciphertext envelope into an inbox queue for a recipient ref.
@@ -246,6 +248,17 @@ an envelope, then either release it for retry with `last_error_ref` metadata or
 ack it after downstream admission; acked envelopes are terminal and cannot be
 reclaimed. Inbox decrypt requires both custody and authorization refs before it
 delegates to the local Signal decrypt primitive.
+
+`step.signal_outbox_handoff` composes with the same outbox lifecycle for
+eventbus, broker, webhook, queue, and scenario-owned HTTP transports. It claims
+a queued outbox record, returns the active `lease_ref`, and emits a
+`SignalTransportEnvelope` JSON payload containing ciphertext, route refs,
+expiry, envelope checksum, and optional HMAC. `step.signal_transport_admit`
+accepts the JSON or typed envelope, validates the schema, checksum, expected
+`transport_ref`, `subject_ref`, `recipient_ref`, expiry, and HMAC, then writes
+the ciphertext to the recipient inbox without acking the sender outbox.
+Production policy requires `integrity_secret_env`; the secret value is read
+from the host environment and is never returned in outputs or errors.
 
 `step.signal_blob_encrypt` and `step.signal_blob_decrypt` provide a local
 hybrid attachment pattern for Workflow apps. Blob bytes are encrypted with
