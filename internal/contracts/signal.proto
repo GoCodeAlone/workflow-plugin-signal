@@ -594,6 +594,92 @@ message OutboxClaimOutput {
   EnvelopeQueueMetadata metadata = 5;
 }
 
+message SignalTransportEnvelope {
+  string schema_version = 1;
+  string delivery_ref = 2;
+  string transport_ref = 3;
+  string subject_ref = 4;
+  string envelope_ref = 5;
+  string lease_ref = 6;
+  string sender_ref = 7;
+  string recipient_ref = 8;
+  string message_ref = 9;
+  uint32 attempt_count = 10;
+  int64 created_at_unix = 11;
+  int64 expires_at_unix = 12;
+  SignalEnvelope envelope = 13;
+  string envelope_sha256 = 14;
+  string payload_mac = 15;
+}
+
+message OutboxHandoffConfig {
+  string store_ref = 1;
+  string transport_ref = 2;
+  string subject_ref = 3;
+  string integrity_secret_env = 4;
+  bool production_policy = 5;
+}
+
+message OutboxHandoffInput {
+  string store_ref = 1;
+  string envelope_ref = 2;
+  string claimant_ref = 3;
+  string lease_id = 4;
+  string transport_ref = 5;
+  string subject_ref = 6;
+  string delivery_id = 7;
+  int64 expires_at_unix = 8;
+  int64 requested_at_unix = 9;
+  string integrity_secret_env = 10;
+  bool production_policy = 11;
+}
+
+message OutboxHandoffOutput {
+  string delivery_ref = 1;
+  string envelope_ref = 2;
+  string status = 3;
+  string lease_ref = 4;
+  string transport_ref = 5;
+  string subject_ref = 6;
+  string payload_sha256 = 7;
+  string transport_payload_json = 8;
+  SignalTransportEnvelope transport_envelope = 9;
+  EnvelopeQueueMetadata metadata = 10;
+}
+
+message TransportAdmitConfig {
+  string store_ref = 1;
+  string expected_transport_ref = 2;
+  string expected_subject_ref = 3;
+  string expected_recipient_ref = 4;
+  string integrity_secret_env = 5;
+  bool production_policy = 6;
+}
+
+message TransportAdmitInput {
+  string store_ref = 1;
+  string transport_payload_json = 2;
+  SignalTransportEnvelope transport_envelope = 3;
+  string expected_transport_ref = 4;
+  string expected_subject_ref = 5;
+  string expected_recipient_ref = 6;
+  string idempotency_key = 7;
+  int64 requested_at_unix = 8;
+  string integrity_secret_env = 9;
+  bool production_policy = 10;
+}
+
+message TransportAdmitOutput {
+  string delivery_ref = 1;
+  string envelope_ref = 2;
+  string status = 3;
+  string transport_ref = 4;
+  string subject_ref = 5;
+  string recipient_ref = 6;
+  string payload_sha256 = 7;
+  EnvelopeQueueMetadata metadata = 8;
+}
+
 message OutboxAckConfig {
   string store_ref = 1;
 }

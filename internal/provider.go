@@ -98,6 +98,8 @@ var signalStepTypes = []string{
 	"step.signal_custody_export_request",
 	"step.signal_outbox_enqueue",
 	"step.signal_outbox_claim",
+	"step.signal_outbox_handoff",
+	"step.signal_transport_admit",
 	"step.signal_outbox_ack",
 	"step.signal_outbox_release",
 	"step.signal_inbox_receive",
@@ -574,6 +576,22 @@ func (p *SignalProvider) CreateTypedStep(typeName, name string, config *anypb.An
 			ExecuteSignalOutboxClaim,
 		)
 		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_outbox_handoff":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.OutboxHandoffConfig{},
+			&contracts.OutboxHandoffInput{},
+			ExecuteSignalOutboxHandoff,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
+	case "step.signal_transport_admit":
+		factory := sdk.NewTypedStepFactory(
+			typeName,
+			&contracts.TransportAdmitConfig{},
+			&contracts.TransportAdmitInput{},
+			ExecuteSignalTransportAdmit,
+		)
+		return factory.CreateTypedStep(typeName, name, config)
 	case "step.signal_outbox_ack":
 		factory := sdk.NewTypedStepFactory(
 			typeName,
@@ -713,6 +731,8 @@ func (p *SignalProvider) ContractRegistry() *pb.ContractRegistry {
 			stepContract("step.signal_custody_export_request", pkg+"CustodyExportRequestConfig", pkg+"CustodyExportRequestInput", pkg+"CustodyExportRequestOutput"),
 			stepContract("step.signal_outbox_enqueue", pkg+"OutboxEnqueueConfig", pkg+"OutboxEnqueueInput", pkg+"OutboxEnqueueOutput"),
 			stepContract("step.signal_outbox_claim", pkg+"OutboxClaimConfig", pkg+"OutboxClaimInput", pkg+"OutboxClaimOutput"),
+			stepContract("step.signal_outbox_handoff", pkg+"OutboxHandoffConfig", pkg+"OutboxHandoffInput", pkg+"OutboxHandoffOutput"),
+			stepContract("step.signal_transport_admit", pkg+"TransportAdmitConfig", pkg+"TransportAdmitInput", pkg+"TransportAdmitOutput"),
 			stepContract("step.signal_outbox_ack", pkg+"OutboxAckConfig", pkg+"OutboxAckInput", pkg+"OutboxAckOutput"),
 			stepContract("step.signal_outbox_release", pkg+"OutboxReleaseConfig", pkg+"OutboxReleaseInput", pkg+"OutboxReleaseOutput"),
 			stepContract("step.signal_inbox_receive", pkg+"InboxReceiveConfig", pkg+"InboxReceiveInput", pkg+"InboxReceiveOutput"),
