@@ -50,6 +50,14 @@ const (
 	signalTrustPolicyReasonLastStatusDenied           = "last_status_denied"
 
 	signalTrustPolicyBatchMaxSubjects = 100
+
+	signalTrustPolicyProfileDefault         = "default"
+	signalTrustPolicyProfileAllowNew        = "allow_new"
+	signalTrustPolicyProfileEstablishedOnly = "established_only"
+	signalTrustPolicyProfileFresh30D        = "fresh_30d"
+	signalTrustPolicyProfileResetOnly       = "reset_only"
+
+	signalTrustPolicyFresh30DMaxAgeSeconds uint32 = 30 * 24 * 60 * 60
 )
 
 var defaultSignalTrustPolicyAllowedStatuses = []string{
@@ -462,6 +470,7 @@ type signalTrustPolicyCheckRequest struct {
 	allowedLastStatuses       []string
 	maxLastObservedAgeSeconds uint32
 	allowLegacyRecord         bool
+	policyProfile             string
 }
 
 type signalTrustPolicyCheckResult struct {
@@ -472,6 +481,7 @@ type signalTrustPolicyCheckResult struct {
 	lastEvent          *signalTrustEvent
 	lastObservedAtUnix int64
 	policyRef          string
+	policyProfile      string
 }
 
 func (s *signalTrustStore) load() error {
@@ -1063,6 +1073,7 @@ func (s *signalTrustStore) policyCheckResultLocked(in signalTrustPolicyCheckRequ
 		lastEvent:          clonedEvent,
 		lastObservedAtUnix: lastObservedAtUnix,
 		policyRef:          signalTrustPolicyRef(s.ref, in.trustRef, record, lastEvent, reason, allowed),
+		policyProfile:      in.policyProfile,
 	}
 }
 
@@ -1179,6 +1190,8 @@ func signalTrustPolicyBatchRef(storeRef string, decisions []*contracts.SignalTru
 		_, _ = h.Write([]byte(decision.GetLastEventRef()))
 		_, _ = h.Write([]byte{0})
 		_, _ = h.Write([]byte(decision.GetReason()))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(decision.GetPolicyProfile()))
 		if decision.GetAllowed() {
 			_, _ = h.Write([]byte{1})
 		} else {

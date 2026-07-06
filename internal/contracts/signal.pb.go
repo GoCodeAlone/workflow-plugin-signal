@@ -1732,6 +1732,7 @@ type SignalTrustPolicyCheckConfig struct {
 	MaxLastObservedAgeSeconds uint32                 `protobuf:"varint,3,opt,name=max_last_observed_age_seconds,json=maxLastObservedAgeSeconds,proto3" json:"max_last_observed_age_seconds,omitempty"`
 	AllowLegacyRecord         bool                   `protobuf:"varint,4,opt,name=allow_legacy_record,json=allowLegacyRecord,proto3" json:"allow_legacy_record,omitempty"`
 	ReportOnly                bool                   `protobuf:"varint,5,opt,name=report_only,json=reportOnly,proto3" json:"report_only,omitempty"`
+	PolicyProfile             string                 `protobuf:"bytes,6,opt,name=policy_profile,json=policyProfile,proto3" json:"policy_profile,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -1801,6 +1802,13 @@ func (x *SignalTrustPolicyCheckConfig) GetReportOnly() bool {
 	return false
 }
 
+func (x *SignalTrustPolicyCheckConfig) GetPolicyProfile() string {
+	if x != nil {
+		return x.PolicyProfile
+	}
+	return ""
+}
+
 type SignalTrustPolicyCheckInput struct {
 	state                     protoimpl.MessageState `protogen:"open.v1"`
 	StoreRef                  string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
@@ -1810,6 +1818,7 @@ type SignalTrustPolicyCheckInput struct {
 	MaxLastObservedAgeSeconds uint32                 `protobuf:"varint,5,opt,name=max_last_observed_age_seconds,json=maxLastObservedAgeSeconds,proto3" json:"max_last_observed_age_seconds,omitempty"`
 	AllowLegacyRecord         bool                   `protobuf:"varint,6,opt,name=allow_legacy_record,json=allowLegacyRecord,proto3" json:"allow_legacy_record,omitempty"`
 	ReportOnly                bool                   `protobuf:"varint,7,opt,name=report_only,json=reportOnly,proto3" json:"report_only,omitempty"`
+	PolicyProfile             string                 `protobuf:"bytes,8,opt,name=policy_profile,json=policyProfile,proto3" json:"policy_profile,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -1893,6 +1902,13 @@ func (x *SignalTrustPolicyCheckInput) GetReportOnly() bool {
 	return false
 }
 
+func (x *SignalTrustPolicyCheckInput) GetPolicyProfile() string {
+	if x != nil {
+		return x.PolicyProfile
+	}
+	return ""
+}
+
 type SignalTrustPolicyCheckOutput struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Allowed            bool                   `protobuf:"varint,1,opt,name=allowed,proto3" json:"allowed,omitempty"`
@@ -1903,6 +1919,7 @@ type SignalTrustPolicyCheckOutput struct {
 	LastStatus         string                 `protobuf:"bytes,6,opt,name=last_status,json=lastStatus,proto3" json:"last_status,omitempty"`
 	LastObservedAtUnix int64                  `protobuf:"varint,7,opt,name=last_observed_at_unix,json=lastObservedAtUnix,proto3" json:"last_observed_at_unix,omitempty"`
 	PolicyRef          string                 `protobuf:"bytes,8,opt,name=policy_ref,json=policyRef,proto3" json:"policy_ref,omitempty"`
+	PolicyProfile      string                 `protobuf:"bytes,9,opt,name=policy_profile,json=policyProfile,proto3" json:"policy_profile,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -1993,6 +2010,13 @@ func (x *SignalTrustPolicyCheckOutput) GetPolicyRef() string {
 	return ""
 }
 
+func (x *SignalTrustPolicyCheckOutput) GetPolicyProfile() string {
+	if x != nil {
+		return x.PolicyProfile
+	}
+	return ""
+}
+
 type SignalTrustPolicyCheckBatchConfig struct {
 	state                     protoimpl.MessageState `protogen:"open.v1"`
 	StoreRef                  string                 `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
@@ -2000,6 +2024,7 @@ type SignalTrustPolicyCheckBatchConfig struct {
 	MaxLastObservedAgeSeconds uint32                 `protobuf:"varint,3,opt,name=max_last_observed_age_seconds,json=maxLastObservedAgeSeconds,proto3" json:"max_last_observed_age_seconds,omitempty"`
 	AllowLegacyRecord         bool                   `protobuf:"varint,4,opt,name=allow_legacy_record,json=allowLegacyRecord,proto3" json:"allow_legacy_record,omitempty"`
 	ReportOnly                bool                   `protobuf:"varint,5,opt,name=report_only,json=reportOnly,proto3" json:"report_only,omitempty"`
+	PolicyProfile             string                 `protobuf:"bytes,6,opt,name=policy_profile,json=policyProfile,proto3" json:"policy_profile,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -2069,6 +2094,13 @@ func (x *SignalTrustPolicyCheckBatchConfig) GetReportOnly() bool {
 	return false
 }
 
+func (x *SignalTrustPolicyCheckBatchConfig) GetPolicyProfile() string {
+	if x != nil {
+		return x.PolicyProfile
+	}
+	return ""
+}
+
 type SignalTrustPolicySubject struct {
 	state                     protoimpl.MessageState `protogen:"open.v1"`
 	TrustRef                  string                 `protobuf:"bytes,1,opt,name=trust_ref,json=trustRef,proto3" json:"trust_ref,omitempty"`
@@ -2076,6 +2108,7 @@ type SignalTrustPolicySubject struct {
 	AllowedLastStatuses       []string               `protobuf:"bytes,3,rep,name=allowed_last_statuses,json=allowedLastStatuses,proto3" json:"allowed_last_statuses,omitempty"`
 	MaxLastObservedAgeSeconds uint32                 `protobuf:"varint,4,opt,name=max_last_observed_age_seconds,json=maxLastObservedAgeSeconds,proto3" json:"max_last_observed_age_seconds,omitempty"`
 	AllowLegacyRecord         bool                   `protobuf:"varint,5,opt,name=allow_legacy_record,json=allowLegacyRecord,proto3" json:"allow_legacy_record,omitempty"`
+	PolicyProfile             string                 `protobuf:"bytes,6,opt,name=policy_profile,json=policyProfile,proto3" json:"policy_profile,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -2145,6 +2178,13 @@ func (x *SignalTrustPolicySubject) GetAllowLegacyRecord() bool {
 	return false
 }
 
+func (x *SignalTrustPolicySubject) GetPolicyProfile() string {
+	if x != nil {
+		return x.PolicyProfile
+	}
+	return ""
+}
+
 type SignalTrustPolicyDecision struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Allowed            bool                   `protobuf:"varint,1,opt,name=allowed,proto3" json:"allowed,omitempty"`
@@ -2155,6 +2195,7 @@ type SignalTrustPolicyDecision struct {
 	LastStatus         string                 `protobuf:"bytes,6,opt,name=last_status,json=lastStatus,proto3" json:"last_status,omitempty"`
 	LastObservedAtUnix int64                  `protobuf:"varint,7,opt,name=last_observed_at_unix,json=lastObservedAtUnix,proto3" json:"last_observed_at_unix,omitempty"`
 	PolicyRef          string                 `protobuf:"bytes,8,opt,name=policy_ref,json=policyRef,proto3" json:"policy_ref,omitempty"`
+	PolicyProfile      string                 `protobuf:"bytes,9,opt,name=policy_profile,json=policyProfile,proto3" json:"policy_profile,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -2245,6 +2286,13 @@ func (x *SignalTrustPolicyDecision) GetPolicyRef() string {
 	return ""
 }
 
+func (x *SignalTrustPolicyDecision) GetPolicyProfile() string {
+	if x != nil {
+		return x.PolicyProfile
+	}
+	return ""
+}
+
 type SignalTrustPolicyCheckBatchInput struct {
 	state                     protoimpl.MessageState      `protogen:"open.v1"`
 	StoreRef                  string                      `protobuf:"bytes,1,opt,name=store_ref,json=storeRef,proto3" json:"store_ref,omitempty"`
@@ -2253,6 +2301,7 @@ type SignalTrustPolicyCheckBatchInput struct {
 	MaxLastObservedAgeSeconds uint32                      `protobuf:"varint,4,opt,name=max_last_observed_age_seconds,json=maxLastObservedAgeSeconds,proto3" json:"max_last_observed_age_seconds,omitempty"`
 	AllowLegacyRecord         bool                        `protobuf:"varint,5,opt,name=allow_legacy_record,json=allowLegacyRecord,proto3" json:"allow_legacy_record,omitempty"`
 	ReportOnly                bool                        `protobuf:"varint,6,opt,name=report_only,json=reportOnly,proto3" json:"report_only,omitempty"`
+	PolicyProfile             string                      `protobuf:"bytes,7,opt,name=policy_profile,json=policyProfile,proto3" json:"policy_profile,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -2329,6 +2378,13 @@ func (x *SignalTrustPolicyCheckBatchInput) GetReportOnly() bool {
 	return false
 }
 
+func (x *SignalTrustPolicyCheckBatchInput) GetPolicyProfile() string {
+	if x != nil {
+		return x.PolicyProfile
+	}
+	return ""
+}
+
 type SignalTrustPolicyCheckBatchOutput struct {
 	state          protoimpl.MessageState       `protogen:"open.v1"`
 	Decisions      []*SignalTrustPolicyDecision `protobuf:"bytes,1,rep,name=decisions,proto3" json:"decisions,omitempty"`
@@ -2336,6 +2392,7 @@ type SignalTrustPolicyCheckBatchOutput struct {
 	AllowedCount   uint32                       `protobuf:"varint,3,opt,name=allowed_count,json=allowedCount,proto3" json:"allowed_count,omitempty"`
 	DeniedCount    uint32                       `protobuf:"varint,4,opt,name=denied_count,json=deniedCount,proto3" json:"denied_count,omitempty"`
 	BatchPolicyRef string                       `protobuf:"bytes,5,opt,name=batch_policy_ref,json=batchPolicyRef,proto3" json:"batch_policy_ref,omitempty"`
+	PolicyProfile  string                       `protobuf:"bytes,6,opt,name=policy_profile,json=policyProfile,proto3" json:"policy_profile,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -2401,6 +2458,13 @@ func (x *SignalTrustPolicyCheckBatchOutput) GetDeniedCount() uint32 {
 func (x *SignalTrustPolicyCheckBatchOutput) GetBatchPolicyRef() string {
 	if x != nil {
 		return x.BatchPolicyRef
+	}
+	return ""
+}
+
+func (x *SignalTrustPolicyCheckBatchOutput) GetPolicyProfile() string {
+	if x != nil {
+		return x.PolicyProfile
 	}
 	return ""
 }
@@ -15414,14 +15478,15 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x05count\x18\x02 \x01(\rR\x05count\x12$\n" +
 	"\x0enext_event_ref\x18\x03 \x01(\tR\fnextEventRef\x12\x1f\n" +
 	"\vhistory_ref\x18\x04 \x01(\tR\n" +
-	"historyRef\"\x82\x02\n" +
+	"historyRef\"\xa9\x02\n" +
 	"\x1cSignalTrustPolicyCheckConfig\x12\x1b\n" +
 	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x122\n" +
 	"\x15allowed_last_statuses\x18\x02 \x03(\tR\x13allowedLastStatuses\x12@\n" +
 	"\x1dmax_last_observed_age_seconds\x18\x03 \x01(\rR\x19maxLastObservedAgeSeconds\x12.\n" +
 	"\x13allow_legacy_record\x18\x04 \x01(\bR\x11allowLegacyRecord\x12\x1f\n" +
 	"\vreport_only\x18\x05 \x01(\bR\n" +
-	"reportOnly\"\xce\x02\n" +
+	"reportOnly\x12%\n" +
+	"\x0epolicy_profile\x18\x06 \x01(\tR\rpolicyProfile\"\xf5\x02\n" +
 	"\x1bSignalTrustPolicyCheckInput\x12\x1b\n" +
 	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12\x1b\n" +
 	"\ttrust_ref\x18\x02 \x01(\tR\btrustRef\x12.\n" +
@@ -15430,7 +15495,8 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x1dmax_last_observed_age_seconds\x18\x05 \x01(\rR\x19maxLastObservedAgeSeconds\x12.\n" +
 	"\x13allow_legacy_record\x18\x06 \x01(\bR\x11allowLegacyRecord\x12\x1f\n" +
 	"\vreport_only\x18\a \x01(\bR\n" +
-	"reportOnly\"\xa5\x02\n" +
+	"reportOnly\x12%\n" +
+	"\x0epolicy_profile\x18\b \x01(\tR\rpolicyProfile\"\xcc\x02\n" +
 	"\x1cSignalTrustPolicyCheckOutput\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1b\n" +
@@ -15442,20 +15508,23 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"lastStatus\x121\n" +
 	"\x15last_observed_at_unix\x18\a \x01(\x03R\x12lastObservedAtUnix\x12\x1d\n" +
 	"\n" +
-	"policy_ref\x18\b \x01(\tR\tpolicyRef\"\x87\x02\n" +
+	"policy_ref\x18\b \x01(\tR\tpolicyRef\x12%\n" +
+	"\x0epolicy_profile\x18\t \x01(\tR\rpolicyProfile\"\xae\x02\n" +
 	"!SignalTrustPolicyCheckBatchConfig\x12\x1b\n" +
 	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x122\n" +
 	"\x15allowed_last_statuses\x18\x02 \x03(\tR\x13allowedLastStatuses\x12@\n" +
 	"\x1dmax_last_observed_age_seconds\x18\x03 \x01(\rR\x19maxLastObservedAgeSeconds\x12.\n" +
 	"\x13allow_legacy_record\x18\x04 \x01(\bR\x11allowLegacyRecord\x12\x1f\n" +
 	"\vreport_only\x18\x05 \x01(\bR\n" +
-	"reportOnly\"\x8d\x02\n" +
+	"reportOnly\x12%\n" +
+	"\x0epolicy_profile\x18\x06 \x01(\tR\rpolicyProfile\"\xb4\x02\n" +
 	"\x18SignalTrustPolicySubject\x12\x1b\n" +
 	"\ttrust_ref\x18\x01 \x01(\tR\btrustRef\x12.\n" +
 	"\x13required_record_ref\x18\x02 \x01(\tR\x11requiredRecordRef\x122\n" +
 	"\x15allowed_last_statuses\x18\x03 \x03(\tR\x13allowedLastStatuses\x12@\n" +
 	"\x1dmax_last_observed_age_seconds\x18\x04 \x01(\rR\x19maxLastObservedAgeSeconds\x12.\n" +
-	"\x13allow_legacy_record\x18\x05 \x01(\bR\x11allowLegacyRecord\"\xa2\x02\n" +
+	"\x13allow_legacy_record\x18\x05 \x01(\bR\x11allowLegacyRecord\x12%\n" +
+	"\x0epolicy_profile\x18\x06 \x01(\tR\rpolicyProfile\"\xc9\x02\n" +
 	"\x19SignalTrustPolicyDecision\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1b\n" +
@@ -15467,7 +15536,8 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"lastStatus\x121\n" +
 	"\x15last_observed_at_unix\x18\a \x01(\x03R\x12lastObservedAtUnix\x12\x1d\n" +
 	"\n" +
-	"policy_ref\x18\b \x01(\tR\tpolicyRef\"\xd8\x02\n" +
+	"policy_ref\x18\b \x01(\tR\tpolicyRef\x12%\n" +
+	"\x0epolicy_profile\x18\t \x01(\tR\rpolicyProfile\"\xff\x02\n" +
 	" SignalTrustPolicyCheckBatchInput\x12\x1b\n" +
 	"\tstore_ref\x18\x01 \x01(\tR\bstoreRef\x12P\n" +
 	"\bsubjects\x18\x02 \x03(\v24.workflow.plugins.signal.v1.SignalTrustPolicySubjectR\bsubjects\x122\n" +
@@ -15475,14 +15545,16 @@ const file_internal_contracts_signal_proto_rawDesc = "" +
 	"\x1dmax_last_observed_age_seconds\x18\x04 \x01(\rR\x19maxLastObservedAgeSeconds\x12.\n" +
 	"\x13allow_legacy_record\x18\x05 \x01(\bR\x11allowLegacyRecord\x12\x1f\n" +
 	"\vreport_only\x18\x06 \x01(\bR\n" +
-	"reportOnly\"\x8b\x02\n" +
+	"reportOnly\x12%\n" +
+	"\x0epolicy_profile\x18\a \x01(\tR\rpolicyProfile\"\xb2\x02\n" +
 	"!SignalTrustPolicyCheckBatchOutput\x12S\n" +
 	"\tdecisions\x18\x01 \x03(\v25.workflow.plugins.signal.v1.SignalTrustPolicyDecisionR\tdecisions\x12\x1f\n" +
 	"\vall_allowed\x18\x02 \x01(\bR\n" +
 	"allAllowed\x12#\n" +
 	"\rallowed_count\x18\x03 \x01(\rR\fallowedCount\x12!\n" +
 	"\fdenied_count\x18\x04 \x01(\rR\vdeniedCount\x12(\n" +
-	"\x10batch_policy_ref\x18\x05 \x01(\tR\x0ebatchPolicyRef\"9\n" +
+	"\x10batch_policy_ref\x18\x05 \x01(\tR\x0ebatchPolicyRef\x12%\n" +
+	"\x0epolicy_profile\x18\x06 \x01(\tR\rpolicyProfile\"9\n" +
 	"\x14SessionPrepareConfig\x12!\n" +
 	"\fidentity_ref\x18\x01 \x01(\tR\videntityRef\"8\n" +
 	"\x13SessionPrepareInput\x12!\n" +

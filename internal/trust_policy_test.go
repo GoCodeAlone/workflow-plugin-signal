@@ -115,6 +115,100 @@ func TestSignalTrustPolicyCheckDenialsAndValidation(t *testing.T) {
 	}
 }
 
+func TestSignalTrustPolicyCheckProfiles(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{StoreRef: "trust-main"})
+
+	trustRef := "pair://tenant/profile-a/profile-b"
+	first := observeTrustForTest(t, "trust-main", trustRef, trustTestRemoteKey, "trust_on_first_use")
+
+	reportOnly := trustPolicyCheckForTest(t, &contracts.SignalTrustPolicyCheckInput{
+		TrustRef:      trustRef,
+		PolicyProfile: "established_only",
+		ReportOnly:    true,
+	})
+	if reportOnly.Output.GetAllowed() || reportOnly.Output.GetReason() != "last_status_denied" || reportOnly.Output.GetPolicyProfile() != "established_only" {
+		t.Fatalf("established-only new trust policy = %+v, want denied established_only", reportOnly.Output)
+	}
+
+	explicitOverride := trustPolicyCheckForTest(t, &contracts.SignalTrustPolicyCheckInput{
+		TrustRef:                  trustRef,
+		PolicyProfile:             "established_only",
+		AllowedLastStatuses:       []string{"new_trust"},
+		RequiredRecordRef:         first.Output.GetRecordRef(),
+		MaxLastObservedAgeSeconds: 0,
+	})
+	if !explicitOverride.Output.GetAllowed() || explicitOverride.Output.GetReason() != "new_trust" || explicitOverride.Output.GetPolicyProfile() != "established_only" {
+		t.Fatalf("explicit status override policy = %+v, want allowed new_trust", explicitOverride.Output)
+	}
+
+	observeTrustForTest(t, "trust-main", trustRef, trustTestRemoteKey, "require_existing")
+	allowed := trustPolicyCheckForTest(t, &contracts.SignalTrustPolicyCheckInput{
+		TrustRef:      trustRef,
+		PolicyProfile: "established_only",
+	})
+	if !allowed.Output.GetAllowed() || allowed.Output.GetReason() != "trusted" || allowed.Output.GetPolicyProfile() != "established_only" {
+		t.Fatalf("established-only trusted policy = %+v, want allowed trusted", allowed.Output)
+	}
+
+	reset, err := ExecuteSignalTrustReset(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustResetConfig, *contracts.SignalTrustResetInput]{
+		Config: &contracts.SignalTrustResetConfig{StoreRef: "trust-main", Policy: "require_existing", Version: 1, Iterations: 5200},
+		Input:  trustResetInput(trustRef, trustTestChangedRemote, "approval://reset", first.Output.GetRecordRef()),
+	})
+	if err != nil {
+		t.Fatalf("reset trust: %v", err)
+	}
+	resetOnly := trustPolicyCheckForTest(t, &contracts.SignalTrustPolicyCheckInput{
+		TrustRef:          trustRef,
+		RequiredRecordRef: reset.Output.GetRecordRef(),
+		PolicyProfile:     "reset_only",
+	})
+	if !resetOnly.Output.GetAllowed() || resetOnly.Output.GetReason() != "reset" || resetOnly.Output.GetPolicyProfile() != "reset_only" {
+		t.Fatalf("reset-only policy = %+v, want allowed reset", resetOnly.Output)
+	}
+
+	_, err = ExecuteSignalTrustPolicyCheck(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustPolicyCheckConfig, *contracts.SignalTrustPolicyCheckInput]{
+		Config: &contracts.SignalTrustPolicyCheckConfig{StoreRef: "trust-main"},
+		Input:  &contracts.SignalTrustPolicyCheckInput{TrustRef: trustRef, PolicyProfile: "unknown_profile"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "unsupported trust policy profile") {
+		t.Fatalf("expected unsupported profile error, got %v", err)
+	}
+}
+
+func TestSignalTrustPolicyCheckFreshProfile(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{StoreRef: "trust-main"})
+
+	trustRef := "pair://tenant/fresh-a/fresh-b"
+	observeTrustForTest(t, "trust-main", trustRef, trustTestRemoteKey, "trust_on_first_use")
+	store, err := lookupSignalTrustStore("trust-main")
+	if err != nil {
+		t.Fatalf("lookup trust store: %v", err)
+	}
+	store.mu.Lock()
+	store.records[trustRef].LastObservedAtUnix = 1
+	store.mu.Unlock()
+
+	stale := trustPolicyCheckForTest(t, &contracts.SignalTrustPolicyCheckInput{
+		TrustRef:      trustRef,
+		PolicyProfile: "fresh_30d",
+		ReportOnly:    true,
+	})
+	if stale.Output.GetAllowed() || stale.Output.GetReason() != "stale" || stale.Output.GetPolicyProfile() != "fresh_30d" {
+		t.Fatalf("fresh_30d stale policy = %+v, want stale denial", stale.Output)
+	}
+
+	explicitMaxAgeOverride := trustPolicyCheckForTest(t, &contracts.SignalTrustPolicyCheckInput{
+		TrustRef:                  trustRef,
+		PolicyProfile:             "fresh_30d",
+		MaxLastObservedAgeSeconds: 4294967295,
+	})
+	if !explicitMaxAgeOverride.Output.GetAllowed() || explicitMaxAgeOverride.Output.GetReason() != "new_trust" || explicitMaxAgeOverride.Output.GetPolicyProfile() != "fresh_30d" {
+		t.Fatalf("fresh_30d explicit max-age override = %+v, want allowed new_trust", explicitMaxAgeOverride.Output)
+	}
+}
+
 func TestSignalTrustPolicyCheckLegacyRecordRequiresOptIn(t *testing.T) {
 	resetSignalTrustStoresForTest(t)
 	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{StoreRef: "trust-main"})
@@ -213,6 +307,56 @@ func TestSignalTrustPolicyCheckBatchReportsMixedDecisions(t *testing.T) {
 		if strings.Contains(rendered, leaked) {
 			t.Fatalf("batch output exposed raw identity evidence %q: %s", leaked, rendered)
 		}
+	}
+}
+
+func TestSignalTrustPolicyCheckBatchProfiles(t *testing.T) {
+	resetSignalTrustStoresForTest(t)
+	initTrustStoreForTest(t, "trust-main", &contracts.SignalTrustStoreConfig{StoreRef: "trust-main"})
+
+	trustedRef := "pair://tenant/batch-profile-a/batch-profile-b"
+	newRef := "pair://tenant/batch-profile-a/batch-profile-c"
+	trusted := observeTrustForTest(t, "trust-main", trustedRef, trustTestRemoteKey, "trust_on_first_use")
+	newTrust := observeTrustForTest(t, "trust-main", newRef, trustTestRemoteKey, "trust_on_first_use")
+	observeTrustForTest(t, "trust-main", trustedRef, trustTestRemoteKey, "require_existing")
+
+	got, err := ExecuteSignalTrustPolicyCheckBatch(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustPolicyCheckBatchConfig, *contracts.SignalTrustPolicyCheckBatchInput]{
+		Config: &contracts.SignalTrustPolicyCheckBatchConfig{StoreRef: "trust-main", PolicyProfile: "established_only"},
+		Input: &contracts.SignalTrustPolicyCheckBatchInput{
+			ReportOnly: true,
+			Subjects: []*contracts.SignalTrustPolicySubject{
+				{TrustRef: trustedRef, RequiredRecordRef: trusted.Output.GetRecordRef()},
+				{TrustRef: newRef, RequiredRecordRef: newTrust.Output.GetRecordRef()},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteSignalTrustPolicyCheckBatch: %v", err)
+	}
+	if got.Output.GetAllAllowed() || got.Output.GetAllowedCount() != 1 || got.Output.GetDeniedCount() != 1 || got.Output.GetPolicyProfile() != "established_only" {
+		t.Fatalf("established-only batch = %+v, want one allowed and one denied", got.Output)
+	}
+	if got.Output.GetDecisions()[0].GetPolicyProfile() != "established_only" || got.Output.GetDecisions()[1].GetPolicyProfile() != "established_only" {
+		t.Fatalf("batch decisions missing policy profiles: %+v", got.Output.GetDecisions())
+	}
+	if got.Output.GetDecisions()[1].GetAllowed() || got.Output.GetDecisions()[1].GetReason() != "last_status_denied" {
+		t.Fatalf("second decision = %+v, want new-trust denied by established_only", got.Output.GetDecisions()[1])
+	}
+
+	override, err := ExecuteSignalTrustPolicyCheckBatch(t.Context(), sdk.TypedStepRequest[*contracts.SignalTrustPolicyCheckBatchConfig, *contracts.SignalTrustPolicyCheckBatchInput]{
+		Config: &contracts.SignalTrustPolicyCheckBatchConfig{StoreRef: "trust-main", PolicyProfile: "established_only"},
+		Input: &contracts.SignalTrustPolicyCheckBatchInput{
+			Subjects: []*contracts.SignalTrustPolicySubject{
+				{TrustRef: trustedRef, RequiredRecordRef: trusted.Output.GetRecordRef()},
+				{TrustRef: newRef, RequiredRecordRef: newTrust.Output.GetRecordRef(), PolicyProfile: "allow_new"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("batch profile override: %v", err)
+	}
+	if !override.Output.GetAllAllowed() || override.Output.GetAllowedCount() != 2 || override.Output.GetDecisions()[1].GetPolicyProfile() != "allow_new" {
+		t.Fatalf("batch subject override = %+v, want all allowed with allow_new subject", override.Output)
 	}
 }
 
