@@ -38,6 +38,8 @@ make install-local
 - `step.signal_transport_admit` - validate a transport payload's route, expiry, checksum, and HMAC before admitting ciphertext into the recipient inbox.
 - `step.signal_outbox_release` - return a claimed outbox envelope to the queue for retry with ref-only failure metadata.
 - `step.signal_outbox_ack` - mark a claimed outbox envelope delivered after the host transport admits it downstream.
+- `step.signal_envelope_status` - query bounded, redacted outbox/inbox delivery status without returning ciphertext or custody, authorization, or lease refs.
+- `step.signal_outbox_dead_letter` - move a claimed outbox envelope into terminal dead-letter quarantine with safe reason metadata.
 - `step.signal_inbox_receive` - admit a ciphertext envelope into an inbox queue for a recipient ref.
 - `step.signal_inbox_decrypt` - decrypt an inbox envelope only when the caller supplies custody and authorization refs.
 - `step.signal_blob_encrypt` - encrypt blob bytes with a random content key and Signal-encrypt the blob manifest/key material to a recipient.
@@ -254,6 +256,25 @@ an envelope, then either release it for retry with `last_error_ref` metadata or
 ack it after downstream admission; acked envelopes are terminal and cannot be
 reclaimed. Inbox decrypt requires both custody and authorization refs before it
 delegates to the local Signal decrypt primitive.
+
+`step.signal_envelope_status` provides bounded operational status for outbox
+and inbox records by queue, status, envelope, message, sender, and recipient
+refs. It returns envelope refs, queue/status, participants, message refs,
+timestamps, attempt counts, and redacted failure/dead-letter metadata only. It
+does not return Signal envelopes, ciphertext, custody refs, authorization refs,
+active lease refs, HMAC material, private keys, or plaintext. `last_error_ref`
+and `reason_ref` pass through only when they are shaped refs such as
+`scheme://value`; raw strings are replaced with SHA-256 metadata and marked
+redacted. Status queries default to 100 records and cap at 500.
+
+`step.signal_outbox_dead_letter` requires a matching active outbox lease and a
+non-empty `reason_ref`, then marks the record `dead_lettered` for audit/status
+inspection. Dead-lettered records cannot be claimed, handed off, acked, or
+released. `step.signal_outbox_release` preserves its existing max-attempt error
+behavior by default; setting `dead_letter_on_max_attempts` in config or input
+opts into converting an exhausted release into `dead_lettered`. Purge, replay,
+and broker-native DLQ topics are intentionally left to host applications or
+future storage/transport primitives.
 
 `step.signal_outbox_handoff` composes with the same outbox lifecycle for
 eventbus, broker, webhook, queue, and scenario-owned HTTP transports. It claims
