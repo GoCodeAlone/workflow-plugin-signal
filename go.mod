@@ -3,7 +3,7 @@ module github.com/GoCodeAlone/workflow-plugin-signal
 go 1.26.4
 
 require (
-	github.com/GoCodeAlone/libsignal-go v0.7.2
+	github.com/GoCodeAlone/libsignal-go v0.7.3
 	github.com/GoCodeAlone/libsignal-service-go v0.7.0
 	github.com/GoCodeAlone/workflow v0.83.1
 	google.golang.org/protobuf v1.36.12
