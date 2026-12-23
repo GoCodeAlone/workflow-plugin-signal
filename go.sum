@@ -6,8 +6,8 @@ github.com/DataDog/datadog-go/v5 v5.8.3 h1:s58CUJ9s8lezjhTNJO/SxkPBv2qZjS3ktpRSq
 github.com/DataDog/datadog-go/v5 v5.8.3/go.mod h1:K9kcYBlxkcPP8tvvjZZKs/m1edNAUFzBbdpTUKfCsuw=
 github.com/GoCodeAlone/go-plugin v1.7.0 h1:EwnhqPlXiNmp85S+MXnKKvm3YlfA6O4NzBb4+GSlEVY=
 github.com/GoCodeAlone/go-plugin v1.7.0/go.mod h1:HbGQRZUIa+jbDfjsaZIMJYvrz+LnxL0mJpggfynSTMk=
-github.com/GoCodeAlone/libsignal-go v0.7.2 h1:uCFLnXvxIVpNaHFCdt1vxhm4ZN9xdL8TSob5yr86iQw=
-github.com/GoCodeAlone/libsignal-go v0.7.2/go.mod h1:qiHi6EFVREXi9lnB73cPotJJKR0TMdpdvJZNybUyOpc=
+github.com/GoCodeAlone/libsignal-go v0.7.3 h1:lWaAnjN5Ctnwp9zzfvyiYCdNZAFxIuroJMAsBNYBygw=
+github.com/GoCodeAlone/libsignal-go v0.7.3/go.mod h1:qiHi6EFVREXi9lnB73cPotJJKR0TMdpdvJZNybUyOpc=
 github.com/GoCodeAlone/libsignal-service-go v0.7.0 h1:rmvCjl5zrNsCOSpNc4ezFqfJ/+OZjUgKzA2F2FOrhi4=
 github.com/GoCodeAlone/libsignal-service-go v0.7.0/go.mod h1:a8uhvD/yQBWqsZbzjJkv+/y/Cs1TqsaUzyfQVbP/LmE=
 github.com/GoCodeAlone/modular v1.13.4 h1:De4p2qyJSVmstRGno/PM+fPdUCMu/7a9WgU5FUVGDa8=
